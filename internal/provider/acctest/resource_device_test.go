@@ -258,8 +258,6 @@ func TestAccDevice_switch_portOverrides(t *testing.T) {
 	device, unallocateDevice := allocateDevice(t)
 	defer unallocateDevice()
 
-	importStateVerifyIgnore := []string{"allow_adoption", "forget_on_destroy", "name"}
-
 	AcceptanceTest(t, AcceptanceTestCase{
 		PreCheck: func() {
 			preCheckDeviceExists(t, site, device.MAC)
@@ -298,11 +296,13 @@ func TestAccDevice_switch_portOverrides(t *testing.T) {
 				Config:   testAccDeviceConfigWithPortOverridesBasic(device.MAC),
 				PlanOnly: true,
 			},
+			// An import takes every attribute of a port from the controller, including the
+			// ones the config leaves unmanaged (forward, native_networkconf_id, ...), so the
+			// imported state is not the applied state and ImportStateVerify does not apply.
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: importStateVerifyIgnore,
+				ResourceName:     resourceName,
+				ImportState:      true,
+				ImportStateCheck: testAccCheckImportedPortOverrides(3, map[string]string{"number": "1", "name": "Port 1"}, map[string]string{"number": "4", "poe_mode": "pasv24"}),
 			},
 			{
 				Config: testAccDeviceConfig(device.MAC),
@@ -340,8 +340,6 @@ func TestAccDevice_switch_portOverrides_inlineVLAN(t *testing.T) {
 
 	device, unallocateDevice := allocateDevice(t)
 	defer unallocateDevice()
-
-	importStateVerifyIgnore := []string{"allow_adoption", "forget_on_destroy", "name"}
 
 	AcceptanceTest(t, AcceptanceTestCase{
 		PreCheck: func() {
@@ -389,11 +387,13 @@ func TestAccDevice_switch_portOverrides_inlineVLAN(t *testing.T) {
 				Config:   testAccDeviceConfigWithPortOverrides(device.MAC),
 				PlanOnly: true,
 			},
+			// An import takes every attribute of a port from the controller, including the
+			// ones the config leaves unmanaged (forward, native_networkconf_id, ...), so the
+			// imported state is not the applied state and ImportStateVerify does not apply.
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: importStateVerifyIgnore,
+				ResourceName:     resourceName,
+				ImportState:      true,
+				ImportStateCheck: testAccCheckImportedPortOverrides(3),
 			},
 			{
 				Config: testAccDeviceConfig(device.MAC),
@@ -592,6 +592,36 @@ func testAccCheckDeviceExists(n string) resource.TestCheckFunc {
 			return err
 		}
 
+		return nil
+	}
+}
+
+// testAccCheckImportedPortOverrides checks that an imported device has `count` port
+// overrides and, for each `want`, one override carrying all of its attributes.
+func testAccCheckImportedPortOverrides(count int, want ...map[string]string) resource.ImportStateCheckFunc {
+	return func(states []*terraform.InstanceState) error {
+		if len(states) != 1 {
+			return fmt.Errorf("expected 1 imported resource, got %d", len(states))
+		}
+		attrs := states[0].Attributes
+		if got := attrs["port_override.#"]; got != strconv.Itoa(count) {
+			return fmt.Errorf("expected %d port overrides after import, got %s", count, got)
+		}
+		for _, w := range want {
+			found := false
+			for i := 0; i < count && !found; i++ {
+				found = true
+				for k, v := range w {
+					if attrs[fmt.Sprintf("port_override.%d.%s", i, k)] != v {
+						found = false
+						break
+					}
+				}
+			}
+			if !found {
+				return fmt.Errorf("no imported port override matches %v", w)
+			}
+		}
 		return nil
 	}
 }
