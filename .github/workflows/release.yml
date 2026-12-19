@@ -51,6 +51,8 @@ jobs:
       - name: "Prepend release notes to CHANGELOG.md"
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          # gh resolves a fork to its parent repository unless told otherwise.
+          GH_REPO: "${{ github.repository }}"
           TAG: "${{ github.ref_name }}"
         run: |
           set -euo pipefail
@@ -99,7 +101,8 @@ jobs:
             fi
           } > /tmp/entry.md
 
-          first="$(grep -n '^## \[' CHANGELOG.md | head -1 | cut -d: -f1)"
+          # No entry yet is not an error: grep exits 1, which pipefail would turn into a failure.
+          first="$(grep -n '^## \[' CHANGELOG.md | head -1 | cut -d: -f1 || true)"
           if [ -n "$first" ]; then
             {
               head -n "$((first - 1))" CHANGELOG.md
