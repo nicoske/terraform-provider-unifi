@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"regexp"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/apparentlymart/go-cidr/cidr"
+	"github.com/filipowm/go-unifi/unifi"
+	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -49,6 +52,116 @@ func TestAccNetwork_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateIdFunc: pt.SiteAndIDImportStateIDFunc("unifi_network.test"),
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccNetwork_preservesUnmodeledFields is the issue #201 regression guard: settings that have no
+// schema attribute (set here through the SDK, as the UniFi UI would) must survive an update of an
+// unrelated attribute instead of being reset to zero values by the update request.
+func TestAccNetwork_preservesUnmodeledFields(t *testing.T) {
+	name := acctest.RandomWithPrefix("tfacc")
+	subnet, vlan := pt.GetTestVLAN(t)
+
+	// dhcpdv6_allow_slaac and ipv6_pd_auto_prefixid_enabled only exist from controller 7.5; older
+	// controllers drop the keys, so they are only exercised there. Evaluated lazily because
+	// testClient is only set for acceptance runs.
+	hasIPv6Fields := func() (bool, error) {
+		v, err := version.NewVersion(testClient.Version())
+		if err != nil {
+			return false, err
+		}
+		return !v.LessThan(version.Must(version.NewVersion("7.5"))), nil
+	}
+
+	// setUnmodeled writes the fields the provider does not manage, bypassing Terraform.
+	setUnmodeled := func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources["unifi_network.test"]
+		if !ok {
+			return errors.New("unifi_network.test not found in state")
+		}
+		ipv6, err := hasIPv6Fields()
+		if err != nil {
+			return err
+		}
+		ctx := context.Background()
+		n, err := testClient.GetNetwork(ctx, rs.Primary.Attributes["site"], rs.Primary.ID)
+		if err != nil {
+			return err
+		}
+		if ipv6 {
+			n.DHCPDV6AllowSlaac = true
+			n.IPV6PDAutoPrefixidEnabled = true
+		}
+		n.DHCPDNtpEnabled = true
+		n.DHCPDNtp1 = "192.0.2.123"
+		n.IsNAT = true
+		// go-unifi reports a successful-but-empty PUT response as ErrNotFound (issue #98); the
+		// checkUnmodeled that follows confirms whether the write landed.
+		_, err = testClient.UpdateNetwork(ctx, rs.Primary.Attributes["site"], n)
+		if err != nil && !errors.Is(err, unifi.ErrNotFound) {
+			return err
+		}
+		return nil
+	}
+
+	// checkUnmodeled reads the network back from the controller and checks the seeded fields are
+	// still set. failure says what a mismatch means in the step that runs it.
+	checkUnmodeled := func(failure string) resource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			rs, ok := s.RootModule().Resources["unifi_network.test"]
+			if !ok {
+				return errors.New("unifi_network.test not found in state")
+			}
+			ipv6, err := hasIPv6Fields()
+			if err != nil {
+				return err
+			}
+			n, err := testClient.GetNetwork(context.Background(), rs.Primary.Attributes["site"], rs.Primary.ID)
+			if err != nil {
+				return err
+			}
+			var bad []string
+			if ipv6 && !n.DHCPDV6AllowSlaac {
+				bad = append(bad, "dhcpdv6_allow_slaac")
+			}
+			if ipv6 && !n.IPV6PDAutoPrefixidEnabled {
+				bad = append(bad, "ipv6_pd_auto_prefixid_enabled")
+			}
+			if !n.DHCPDNtpEnabled {
+				bad = append(bad, "dhcpd_ntp_enabled")
+			}
+			if n.DHCPDNtp1 != "192.0.2.123" {
+				bad = append(bad, "dhcpd_ntp_1")
+			}
+			if !n.IsNAT {
+				bad = append(bad, "is_nat")
+			}
+			if len(bad) > 0 {
+				return fmt.Errorf("%s: %v", failure, bad)
+			}
+			return nil
+		}
+	}
+
+	AcceptanceTest(t, AcceptanceTestCase{
+		Steps: []resource.TestStep{
+			{
+				Config: testAccNetworkConfig(name, subnet, vlan, true, nil),
+				// Prove the seed persisted, so a failure in the next step is the update's.
+				Check: resource.ComposeTestCheckFunc(
+					setUnmodeled,
+					checkUnmodeled("controller did not persist the seeded unmodeled fields"),
+				),
+			},
+			{
+				// Change only an unrelated attribute.
+				Config: testAccNetworkConfig(name, subnet, vlan, false, nil),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("unifi_network.test", "igmp_snooping", "false"),
+					checkUnmodeled("unmodeled fields were reset by update"),
+				),
 			},
 		},
 	})
@@ -1551,4 +1664,49 @@ resource "unifi_network" "wg_test" {
 	uid_vpn_custom_routing   = ["10.200.0.0/24", "10.0.0.0/16"]
 }
 `, name, peerIP, peerPort, peerPublicKey)
+}
+
+// TestAccNetwork_subnetGateway covers issue #197: a gateway other than .1 must reach the
+// controller, read back with its host bits, and a later change back to the default gateway
+// must show up as a diff and be applied.
+func TestAccNetwork_subnetGateway(t *testing.T) {
+	name := acctest.RandomWithPrefix("tfacc")
+	subnet, vlan := pt.GetTestVLAN(t)
+	ones, _ := subnet.Mask.Size()
+	gateway254 := fmt.Sprintf("%s/%d", cidrHostIP(subnet, 254), ones)
+
+	AcceptanceTest(t, AcceptanceTestCase{
+		Steps: []resource.TestStep{
+			{
+				Config: testAccNetworkConfigSubnet(name, gateway254, vlan),
+				Check:  resource.TestCheckResourceAttr("unifi_network.test", "subnet", gateway254),
+			},
+			pt.ImportStep("unifi_network.test"),
+			{
+				// the gateway change (.254 to the default .1) must be planned, not suppressed
+				Config:           testAccNetworkConfigSubnet(name, subnet.String(), vlan),
+				ConfigPlanChecks: pt.CheckResourceActions("unifi_network.test", plancheck.ResourceActionUpdate),
+				Check:            resource.TestCheckResourceAttr("unifi_network.test", "subnet", subnet.String()),
+			},
+			pt.ImportStep("unifi_network.test"),
+		},
+	})
+}
+
+// cidrHostIP returns the IPv4 address at host offset n inside subnet.
+func cidrHostIP(subnet *net.IPNet, n byte) net.IP {
+	ip := append(net.IP(nil), subnet.IP.To4()...)
+	ip[3] += n
+	return ip
+}
+
+func testAccNetworkConfigSubnet(name, subnet string, vlan int) string {
+	return fmt.Sprintf(`
+resource "unifi_network" "test" {
+	name    = "%[1]s"
+	purpose = "corporate"
+	subnet  = "%[2]s"
+	vlan_id = %[3]d
+}
+`, name, subnet, vlan)
 }

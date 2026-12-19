@@ -132,11 +132,13 @@ func ResourceNetwork() *schema.Resource {
 				ValidateFunc: validateVLANID,
 			},
 			"subnet": {
-				Description: "The IPv4 subnet for this network in CIDR notation (e.g., '192.168.1.0/24'). " +
+				Description: "The IPv4 subnet for this network in CIDR notation. The host part is the gateway " +
+					"address: '192.168.1.254/24' gives the network the gateway 192.168.1.254, and a network address " +
+					"such as '192.168.1.0/24' means the default gateway 192.168.1.1. " +
 					"This defines the network's address space and determines the range of IP addresses available for DHCP.",
 				Type:             schema.TypeString,
 				Optional:         true,
-				DiffSuppressFunc: utils.CidrDiffSuppress,
+				DiffSuppressFunc: utils.GatewayCidrDiffSuppress,
 				ValidateFunc:     utils.CidrValidate,
 			},
 			"network_group": {
@@ -872,84 +874,102 @@ func resourceNetworkCreate(ctx context.Context, d *schema.ResourceData, meta int
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 
+// resourceNetworkGetResourceData builds a fresh unifi.Network from the Terraform data. Use it for
+// Create, where there is no existing object to preserve.
 func resourceNetworkGetResourceData(d *schema.ResourceData) (*unifi.Network, error) {
+	n := &unifi.Network{}
+	if err := resourceNetworkApplyResourceData(d, n); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// resourceNetworkApplyResourceData overlays every field the schema manages onto n, leaving all other
+// fields of n untouched. Update passes the object read from the controller so settings the schema
+// does not model (IPv6 SLAAC, DHCP NTP, is_nat, ...) survive the PUT instead of being reset to zero.
+func resourceNetworkApplyResourceData(d *schema.ResourceData, n *unifi.Network) error {
 	vlan, _ := d.Get("vlan_id").(int)
 	dhcpDNSRaw, _ := d.Get("dhcp_dns").([]interface{})
 	dhcpDNS, err := utils.ListToStringSlice(dhcpDNSRaw)
 	if err != nil {
-		return nil, fmt.Errorf("unable to convert dhcp_dns to string slice: %w", err)
+		return fmt.Errorf("unable to convert dhcp_dns to string slice: %w", err)
 	}
 	dhcpGuardServersRaw, _ := d.Get("dhcp_guarding_trusted_servers").([]interface{})
 	dhcpGuardServers, err := utils.ListToStringSlice(dhcpGuardServersRaw)
 	if err != nil {
-		return nil, fmt.Errorf("unable to convert dhcp_guarding_trusted_servers to string slice: %w", err)
+		return fmt.Errorf("unable to convert dhcp_guarding_trusted_servers to string slice: %w", err)
 	}
 	dhcpV6DNSRaw, _ := d.Get("dhcp_v6_dns").([]interface{})
 	dhcpV6DNS, err := utils.ListToStringSlice(dhcpV6DNSRaw)
 	if err != nil {
-		return nil, fmt.Errorf("unable to convert dhcp_v6_dns to string slice: %w", err)
+		return fmt.Errorf("unable to convert dhcp_v6_dns to string slice: %w", err)
 	}
 	wanDNSRaw, _ := d.Get("wan_dns").([]interface{})
 	wanDNS, err := utils.ListToStringSlice(wanDNSRaw)
 	if err != nil {
-		return nil, fmt.Errorf("unable to convert wan_dns to string slice: %w", err)
+		return fmt.Errorf("unable to convert wan_dns to string slice: %w", err)
 	}
 	uidVPNCustomRoutingRaw, _ := d.Get("uid_vpn_custom_routing").([]interface{})
 	uidVPNCustomRouting, err := utils.ListToStringSlice(uidVPNCustomRoutingRaw)
 	if err != nil {
-		return nil, fmt.Errorf("unable to convert uid_vpn_custom_routing to string slice: %w", err)
+		return fmt.Errorf("unable to convert uid_vpn_custom_routing to string slice: %w", err)
 	}
 	// Canonicalize each route to its network address so config and controller-returned
 	// values stay consistent (matches the diff suppression on the schema).
 	uidVPNCustomRouting = utils.CidrListZeroBased(uidVPNCustomRouting)
 
 	vpnType, _ := d.Get("vpn_type").(string)
+	wanUsername, _ := d.Get("wan_username").(string)
+	wanPassword, _ := d.Get("x_wan_password").(string)
 
-	// For a LAN the `subnet` is the gateway address, so CidrOneBased applies the +1
-	// host offset. A vpn-client's subnet is the tunnel interface address; CidrZeroBased
+	// For a LAN the `subnet` is the gateway address: GatewayCidr keeps an explicit host
+	// address (.254/24) and turns a network address (.0/24) into the default .1. A vpn-client's subnet is the tunnel interface address; CidrZeroBased
 	// canonicalizes it to its network address (host bits drop below /32, which the
 	// CustomizeDiff rejects), so the /32 host address round-trips intact.
 	subnet, _ := d.Get("subnet").(string)
 	purpose, _ := d.Get("purpose").(string)
-	ipSubnet := utils.CidrOneBased(subnet)
+	ipSubnet := utils.GatewayCidr(subnet)
 	if purpose == "vpn-client" {
 		ipSubnet = utils.CidrZeroBased(subnet)
 	}
 
-	n := &unifi.Network{
-		VLAN:     vlan,
-		IPSubnet: ipSubnet,
+	n.VLAN = vlan
+	n.IPSubnet = ipSubnet
 
-		// Trusted DHCP servers for DHCP Guarding. Same hackish positional fan-out as
-		// DHCPDDNS{x}; an empty list maps to "" entries. ¯\_(ツ)_/¯
-		DHCPDIP1: append(dhcpGuardServers, "")[0],
-		DHCPDIP2: append(dhcpGuardServers, "", "")[1],
-		DHCPDIP3: append(dhcpGuardServers, "", "", "")[2],
+	// Trusted DHCP servers for DHCP Guarding. Same hackish positional fan-out as
+	// DHCPDDNS{x}; an empty list maps to "" entries. ¯\_(ツ)_/¯
+	n.DHCPDIP1 = append(dhcpGuardServers, "")[0]
+	n.DHCPDIP2 = append(dhcpGuardServers, "", "")[1]
+	n.DHCPDIP3 = append(dhcpGuardServers, "", "", "")[2]
 
-		DHCPDDNSEnabled: len(dhcpDNS) > 0,
-		// this is kinda hacky but ¯\_(ツ)_/¯
-		DHCPDDNS1: append(dhcpDNS, "")[0],
-		DHCPDDNS2: append(dhcpDNS, "", "")[1],
-		DHCPDDNS3: append(dhcpDNS, "", "", "")[2],
-		DHCPDDNS4: append(dhcpDNS, "", "", "", "")[3],
+	n.DHCPDDNSEnabled = len(dhcpDNS) > 0
+	// this is kinda hacky but ¯\_(ツ)_/¯
+	n.DHCPDDNS1 = append(dhcpDNS, "")[0]
+	n.DHCPDDNS2 = append(dhcpDNS, "", "")[1]
+	n.DHCPDDNS3 = append(dhcpDNS, "", "", "")[2]
+	n.DHCPDDNS4 = append(dhcpDNS, "", "", "", "")[3]
 
-		VLANEnabled: vlan != 0 && vlan != 1,
+	n.VLANEnabled = vlan != 0 && vlan != 1
 
-		// Same hackish code as for DHCPv4 ¯\_(ツ)_/¯
-		DHCPDV6DNS1: append(dhcpV6DNS, "")[0],
-		DHCPDV6DNS2: append(dhcpV6DNS, "", "")[1],
-		DHCPDV6DNS3: append(dhcpV6DNS, "", "", "")[2],
-		DHCPDV6DNS4: append(dhcpV6DNS, "", "", "", "")[3],
+	// Same hackish code as for DHCPv4 ¯\_(ツ)_/¯
+	n.DHCPDV6DNS1 = append(dhcpV6DNS, "")[0]
+	n.DHCPDV6DNS2 = append(dhcpV6DNS, "", "")[1]
+	n.DHCPDV6DNS3 = append(dhcpV6DNS, "", "", "")[2]
+	n.DHCPDV6DNS4 = append(dhcpV6DNS, "", "", "", "")[3]
 
-		// this is kinda hacky but ¯\_(ツ)_/¯
-		WANDNS1: append(wanDNS, "")[0],
-		WANDNS2: append(wanDNS, "", "")[1],
-		WANDNS3: append(wanDNS, "", "", "")[2],
-		WANDNS4: append(wanDNS, "", "", "", "")[3],
+	// this is kinda hacky but ¯\_(ツ)_/¯
+	n.WANDNS1 = append(wanDNS, "")[0]
+	n.WANDNS2 = append(wanDNS, "", "")[1]
+	n.WANDNS3 = append(wanDNS, "", "", "")[2]
+	n.WANDNS4 = append(wanDNS, "", "", "", "")[3]
 
-		VPNType:             vpnType,
-		UidVPNCustomRouting: uidVPNCustomRouting,
-	}
+	n.WANUsername = wanUsername
+	n.XWANPassword = wanPassword
+	n.WANPppoeUsernameEnabled = wanUsername != ""
+	n.WANPppoePasswordEnabled = wanPassword != ""
+
+	n.VPNType = vpnType
+	n.UidVPNCustomRouting = uidVPNCustomRouting
 
 	n.Name, _ = d.Get("name").(string)
 	n.Purpose, _ = d.Get("purpose").(string)
@@ -1002,8 +1022,6 @@ func resourceNetworkGetResourceData(d *schema.ResourceData) (*unifi.Network, err
 	n.WANGateway, _ = d.Get("wan_gateway").(string)
 	n.WANNetworkGroup, _ = d.Get("wan_networkgroup").(string)
 	n.WANEgressQOS, _ = d.Get("wan_egress_qos").(int)
-	n.WANUsername, _ = d.Get("wan_username").(string)
-	n.XWANPassword, _ = d.Get("x_wan_password").(string)
 
 	n.WANTypeV6, _ = d.Get("wan_type_v6").(string)
 	n.WANDHCPv6PDSize, _ = d.Get("wan_dhcp_v6_pd_size").(int)
@@ -1034,9 +1052,13 @@ func resourceNetworkGetResourceData(d *schema.ResourceData) (*unifi.Network, err
 	// "not set" (the StringIsNotEmpty validator already rejects an explicit "").
 	if raw := d.GetRawConfig(); utils.IsRawConfigSet(raw, "firewall_zone_id") {
 		n.FirewallZoneID, _ = d.Get("firewall_zone_id").(string)
+	} else {
+		// On update n is the live object: drop its zone so an unconfigured
+		// firewall_zone_id is still omitted from the PUT.
+		n.FirewallZoneID = ""
 	}
 
-	return n, nil
+	return nil
 }
 
 // customizeNetworkVPNClient enforces the cross-field rules for vpn-client networks
@@ -1253,6 +1275,16 @@ func resourceNetworkSetResourceData(resp *unifi.Network, d *schema.ResourceData,
 		vlan = resp.VLAN
 	}
 
+	wanUsername := ""
+	if resp.WANPppoeUsernameEnabled {
+		wanUsername = resp.WANUsername
+	}
+
+	wanPassword := ""
+	if resp.WANPppoePasswordEnabled {
+		wanPassword = resp.XWANPassword
+	}
+
 	dhcpLease := resp.DHCPDLeaseTime
 	if resp.DHCPDEnabled && dhcpLease == 0 {
 		dhcpLease = 86400
@@ -1328,7 +1360,7 @@ func resourceNetworkSetResourceData(resp *unifi.Network, d *schema.ResourceData,
 		"name":    resp.Name,
 		"purpose": resp.Purpose,
 		"vlan_id": vlan,
-		"subnet":  utils.CidrZeroBased(resp.IPSubnet),
+		"subnet":  networkSubnetForState(resp),
 
 		"network_group": networkGroup,
 
@@ -1384,8 +1416,8 @@ func resourceNetworkSetResourceData(resp *unifi.Network, d *schema.ResourceData,
 		"wan_prefixlen":              resp.WANPrefixlen,
 		"wan_type_v6":                resp.WANTypeV6,
 		"wan_type":                   wanType,
-		"wan_username":               resp.WANUsername,
-		"x_wan_password":             resp.XWANPassword,
+		"wan_username":               wanUsername,
+		"x_wan_password":             wanPassword,
 
 		"vpn_type":                               resp.VPNType,
 		"wireguard_interface":                    resp.WireguardInterface,
@@ -1444,22 +1476,38 @@ func resourceNetworkRead(ctx context.Context, d *schema.ResourceData, meta inter
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 
+// resourceNetworkUpdate reads the live network, overlays the schema-managed fields and PUTs the
+// merged object, so settings the schema does not model keep their controller values. A network
+// deleted out-of-band is removed from state.
 func resourceNetworkUpdate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c, ok := meta.(*base.Client)
 	if !ok {
 		return diag.Errorf("unexpected meta type: %T", meta)
 	}
 
-	req, err := resourceNetworkGetResourceData(d)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	req.ID = d.Id()
 	site, _ := d.Get("site").(string)
 	if site == "" {
 		site = c.Site
 	}
+
+	// Read-modify-write (issue #201): go-unifi serializes most fields without omitempty, so
+	// building the request from the schema alone would send every setting the schema does not
+	// model (IPv6 SLAAC, DHCP NTP, is_nat, ...) as its zero value. Start from the live object and
+	// overlay only the managed fields.
+	req, err := c.GetNetwork(ctx, site, d.Id())
+	if errors.Is(err, unifi.ErrNotFound) {
+		// Deleted out-of-band; clear state so it is recreated on the next apply (mirrors resourceNetworkRead).
+		d.SetId("")
+		return nil
+	}
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := resourceNetworkApplyResourceData(d, req); err != nil {
+		return diag.FromErr(err)
+	}
+
+	req.ID = d.Id()
 	req.SiteID = site
 
 	// go-unifi v1.9.3's updateNetwork converts a successful-but-empty PUT response
@@ -1563,4 +1611,13 @@ func getNetworkIDByName(ctx context.Context, client unifi.Client, networkName, s
 		return "", fmt.Errorf("found no networks with name '%s', found: %s", networkName, strings.Join(allNames, ", "))
 	}
 	return idMatchingName, nil
+}
+
+// networkSubnetForState maps the controller's ip_subnet to `subnet`. A vpn-client keeps its
+// /32 tunnel address; a LAN keeps its gateway's host bits unless the gateway is the default .1.
+func networkSubnetForState(resp *unifi.Network) string {
+	if resp.Purpose == "vpn-client" {
+		return utils.CidrZeroBased(resp.IPSubnet)
+	}
+	return utils.GatewayCidrForState(resp.IPSubnet)
 }

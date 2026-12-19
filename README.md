@@ -1,12 +1,17 @@
-![Latest](https://img.shields.io/github/v/release/filipowm/terraform-provider-unifi)
-[![Docs](https://img.shields.io/badge/docs-reference-blue)](https://registry.terraform.io/providers/filipowm/unifi/latest)
-![Acceptance Tests](https://github.com/filipowm/terraform-provider-unifi/workflows/Acceptance%20Tests/badge.svg?event=push)
-![License](https://img.shields.io/github/license/filipowm/terraform-provider-unifi)
+![Latest](https://img.shields.io/github/v/release/nicoske/terraform-provider-unifi)
+[![Docs](https://img.shields.io/badge/docs-reference-blue)](https://search.opentofu.org/provider/nicoske/unifi/latest)
+![Acceptance Tests](https://github.com/nicoske/terraform-provider-unifi/workflows/Acceptance%20Tests/badge.svg?event=push)
+![License](https://img.shields.io/github/license/nicoske/terraform-provider-unifi)
 
 # UniFi Terraform Provider
 
 A Terraform provider for managing Ubiquiti's UniFi network controller. This provider allows you to automate 
 the configuration of your UniFi network infrastructure using Terraform.
+
+This repository is a maintained fork of
+[filipowm/terraform-provider-unifi](https://github.com/filipowm/terraform-provider-unifi), itself a fork of
+[paultyng/terraform-provider-unifi](https://github.com/paultyng/terraform-provider-unifi). It carries the fixes
+contributed to the upstream project as pull requests, and accepts issues and pull requests of its own.
 
 **Note:** You can't configure your network while connected to something that may disconnect (like WiFi). 
 Use a hard-wired connection to your controller to use this provider.
@@ -26,14 +31,14 @@ Use a hard-wired connection to your controller to use this provider.
 
 ## Installation
 
-The provider is available in the [Terraform Registry](https://registry.terraform.io/providers/filipowm/unifi/latest). To use it in your Terraform configuration:
+The provider is published on the [OpenTofu Registry](https://search.opentofu.org/provider/nicoske/unifi/latest) as `nicoske/unifi`. To use it:
 
 ```hcl
 terraform {
     required_providers {
         unifi = {
-            source  = "filipowm/unifi"
-            version = "~> 1.0.0"  # Use the latest version
+            source  = "nicoske/unifi"
+            version = "~> 1.2"
         }
     }
 }
@@ -88,11 +93,11 @@ resource "unifi_network" "vlan_50" {
 }
 ```
 
-More examples can be found in the [documentation](https://registry.terraform.io/providers/filipowm/unifi/latest/docs).
+More examples can be found in the [documentation](https://search.opentofu.org/provider/nicoske/unifi/latest).
 
 ## Documentation
 
-Comprehensive documentation is available on the [Terraform Registry](https://registry.terraform.io/providers/filipowm/unifi/latest/docs)
+Comprehensive documentation is available on the [OpenTofu Registry](https://search.opentofu.org/provider/nicoske/unifi/latest)
 
 ## Supported Platforms
 
