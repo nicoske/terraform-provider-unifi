@@ -8,6 +8,11 @@
 A Terraform provider for managing Ubiquiti's UniFi network controller. This provider allows you to automate 
 the configuration of your UniFi network infrastructure using Terraform.
 
+This repository is a maintained fork of
+[filipowm/terraform-provider-unifi](https://github.com/filipowm/terraform-provider-unifi), itself a fork of
+[paultyng/terraform-provider-unifi](https://github.com/paultyng/terraform-provider-unifi). It carries the fixes
+contributed to the upstream project as pull requests, and accepts issues and pull requests of its own.
+
 **Note:** You can't configure your network while connected to something that may disconnect (like WiFi). 
 Use a hard-wired connection to your controller to use this provider.
 
