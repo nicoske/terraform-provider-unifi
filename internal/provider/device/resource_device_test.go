@@ -1,10 +1,13 @@
 package device
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/filipowm/go-unifi/unifi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -216,46 +219,249 @@ func TestPortOverride_VLANValidators(t *testing.T) {
 	}
 }
 
-// portOverrideSetHash must key the set by port number ONLY, so a controller
-// echoing/auto-populating a per-port VLAN field (e.g. setting_preference or a
-// native VLAN) on an entry the user didn't declare it on cannot change the
-// element's set identity and churn the set (the backward-compat hazard). Two
-// blocks for the same port number must hash identically regardless of the VLAN
-// fields; different numbers must hash differently.
-func TestPortOverrideSetHash_StableByNumber(t *testing.T) {
-	bare := portOverrideData(map[string]interface{}{"number": 5})
-	echoed := portOverrideData(map[string]interface{}{
-		"number":                5,
-		"setting_preference":    "auto",
-		"native_networkconf_id": "net-auto",
-		"forward":               "native",
-	})
-	assert.Equal(t, portOverrideSetHash(bare), portOverrideSetHash(echoed),
-		"same port number must hash identically regardless of echoed VLAN fields")
-
-	other := portOverrideData(map[string]interface{}{"number": 6})
-	assert.NotEqual(t, portOverrideSetHash(bare), portOverrideSetHash(other),
-		"different port numbers must hash differently")
-
-	// Sanity: the hash must be a pure function of `number`.
-	assert.Equal(t, portOverrideSetHash(bare), portOverrideSetHash(bare))
-}
-
-// The new VLAN attributes must be Optional+Computed so an undeclared field reads
-// back the controller's value without a perpetual diff. This pairs with the
-// number-keyed set hash above; together they neutralize the upgrade churn.
-func TestPortOverrideVLANFields_AreOptionalComputed(t *testing.T) {
+// Attributes the controller echoes on ports where the user did not declare
+// them must be plain Optional with no Default: they are kept out of state when
+// unset (portOverridesForState), not absorbed as Computed values.
+func TestPortOverrideUnmanagedWhenUnset_ArePlainOptional(t *testing.T) {
 	elem, _ := ResourceDevice().Schema["port_override"].Elem.(*schema.Resource)
-	for _, attr := range []string{
-		"native_networkconf_id", "tagged_vlan_mgmt", "forward",
-		"excluded_network_ids", "voice_networkconf_id", "setting_preference",
-	} {
+	require.Len(t, portOverrideUnmanagedWhenUnset, 7)
+	for attr := range portOverrideUnmanagedWhenUnset {
 		s := elem.Schema[attr]
 		require.NotNil(t, s, "attribute %s must exist", attr)
 		assert.True(t, s.Optional, "%s must be Optional", attr)
-		assert.True(t, s.Computed, "%s must be Computed (to absorb controller echoes without churn)", attr)
+		assert.False(t, s.Computed, "%s must not be Computed", attr)
 		assert.Nil(t, s.Default, "%s must not have a Default", attr)
 	}
+}
+
+// The set hashes the whole element, so the same port number with a different
+// attribute is a different element (issue #199).
+func TestPortOverrideSet_HashesWholeElement(t *testing.T) {
+	ps := ResourceDevice().Schema["port_override"]
+	assert.Nil(t, ps.Set, "port_override must use the default whole-element hash")
+
+	zero, ok := ps.ZeroValue().(*schema.Set)
+	require.True(t, ok)
+	hash := zero.F
+	base := portOverrideData(map[string]interface{}{"number": 5, "name": "a"})
+	same := portOverrideData(map[string]interface{}{"number": 5, "name": "a"})
+	renamed := portOverrideData(map[string]interface{}{"number": 5, "name": "b"})
+	assert.Equal(t, hash(base), hash(same))
+	assert.NotEqual(t, hash(base), hash(renamed))
+}
+
+func TestPortOverrideAttrManaged(t *testing.T) {
+	prior := portOverrideData(map[string]interface{}{
+		"forward":              "all",
+		"excluded_network_ids": stringSet("net-a"),
+	})
+	assert.True(t, portOverrideAttrManaged(prior, "forward"))
+	assert.True(t, portOverrideAttrManaged(prior, "excluded_network_ids"))
+	assert.False(t, portOverrideAttrManaged(prior, "poe_mode"), "empty string is unmanaged")
+	assert.False(t, portOverrideAttrManaged(portOverrideData(nil), "excluded_network_ids"), "empty set is unmanaged")
+	assert.False(t, portOverrideAttrManaged(map[string]interface{}{}, "forward"), "missing key is unmanaged")
+}
+
+func excludedIDs(t *testing.T, m map[string]interface{}) []string {
+	t.Helper()
+	set, ok := m["excluded_network_ids"].(*schema.Set)
+	require.True(t, ok)
+	out := make([]string, 0, set.Len())
+	for _, v := range set.List() {
+		s, _ := v.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestPortOverridesForState(t *testing.T) {
+	echoed := unifi.DevicePortOverrides{
+		PortIDX:            4,
+		Name:               "from controller",
+		PortProfileID:      "profile-x",
+		PoeMode:            "auto",
+		NATiveNetworkID:    "net-native",
+		TaggedVLANMgmt:     "custom",
+		Forward:            "customize",
+		ExcludedNetworkIDs: []string{"net-a"},
+		VoiceNetworkID:     "net-voice",
+		SettingPreference:  "manual",
+	}
+
+	t.Run("UnmanagedAttributesAreStoredEmpty", func(t *testing.T) {
+		prior := map[int]map[string]interface{}{4: portOverrideData(map[string]interface{}{"number": 4, "name": "old"})}
+		got := portOverridesForState([]unifi.DevicePortOverrides{echoed}, prior)
+		require.Len(t, got, 1)
+		for attr := range portOverrideUnmanagedWhenUnset {
+			if attr == "excluded_network_ids" {
+				continue
+			}
+			assert.Equal(t, "", got[0][attr], "%s must not be stored", attr)
+		}
+		assert.Empty(t, excludedIDs(t, got[0]))
+		// Always tracked, so drift on them is visible.
+		assert.Equal(t, "from controller", got[0]["name"])
+		assert.Equal(t, "profile-x", got[0]["port_profile_id"])
+		assert.Equal(t, "switch", got[0]["op_mode"])
+	})
+
+	t.Run("ManagedAttributesComeFromController", func(t *testing.T) {
+		prior := map[int]map[string]interface{}{4: portOverrideData(map[string]interface{}{
+			"number":               4,
+			"forward":              "all",
+			"poe_mode":             "off",
+			"excluded_network_ids": stringSet("net-old"),
+		})}
+		got := portOverridesForState([]unifi.DevicePortOverrides{echoed}, prior)
+		require.Len(t, got, 1)
+		assert.Equal(t, "customize", got[0]["forward"], "drift on a managed attribute is stored")
+		assert.Equal(t, "auto", got[0]["poe_mode"])
+		assert.Equal(t, []string{"net-a"}, excludedIDs(t, got[0]))
+		assert.Equal(t, "", got[0]["native_networkconf_id"])
+		assert.Equal(t, "", got[0]["setting_preference"])
+	})
+
+	t.Run("NoPriorEntryTakesEverything", func(t *testing.T) {
+		prior := map[int]map[string]interface{}{9: portOverrideData(map[string]interface{}{"number": 9})}
+		got := portOverridesForState([]unifi.DevicePortOverrides{echoed}, prior)
+		require.Len(t, got, 1)
+		assert.Equal(t, "auto", got[0]["poe_mode"])
+		assert.Equal(t, "net-native", got[0]["native_networkconf_id"])
+		assert.Equal(t, "custom", got[0]["tagged_vlan_mgmt"])
+		assert.Equal(t, "customize", got[0]["forward"])
+		assert.Equal(t, []string{"net-a"}, excludedIDs(t, got[0]))
+		assert.Equal(t, "net-voice", got[0]["voice_networkconf_id"])
+		assert.Equal(t, "manual", got[0]["setting_preference"])
+	})
+}
+
+func TestFromPortOverride_EmptyOpModeReadsAsDefault(t *testing.T) {
+	assert.Equal(t, "switch", fromPortOverride(unifi.DevicePortOverrides{PortIDX: 1})["op_mode"])
+	assert.Equal(t, "mirror", fromPortOverride(unifi.DevicePortOverrides{PortIDX: 1, OpMode: "mirror"})["op_mode"])
+}
+
+const testDeviceMAC = "00:11:22:33:44:55"
+
+func deviceConfig(portOverrides ...map[string]interface{}) map[string]interface{} {
+	list := make([]interface{}, len(portOverrides))
+	for i, po := range portOverrides {
+		list[i] = po
+	}
+	return map[string]interface{}{"mac": testDeviceMAC, "port_override": list}
+}
+
+// deviceState builds the instance state left by applying cfg and then reading
+// the given port overrides back from the controller, through the real read path.
+func deviceState(t *testing.T, cfg map[string]interface{}, controller ...unifi.DevicePortOverrides) *terraform.InstanceState {
+	t.Helper()
+	d := schema.TestResourceDataRaw(t, ResourceDevice().Schema, cfg)
+	d.SetId("dev-1")
+	resp := &unifi.Device{MAC: testDeviceMAC, PortOverrides: controller}
+	require.False(t, resourceDeviceSetResourceData(resp, d, "default").HasError())
+	return d.State()
+}
+
+// devicePortOverrideDiff plans cfg against state and returns the port_override
+// part of the diff.
+func devicePortOverrideDiff(t *testing.T, state *terraform.InstanceState, cfg map[string]interface{}) map[string]*terraform.ResourceAttrDiff {
+	t.Helper()
+	diff, err := ResourceDevice().Diff(context.Background(), state, terraform.NewResourceConfigRaw(cfg), nil)
+	require.NoError(t, err)
+	out := map[string]*terraform.ResourceAttrDiff{}
+	if diff == nil {
+		return out
+	}
+	// A replacement diffs every attribute, which would hide what is under test.
+	require.False(t, diff.RequiresNew(), "unexpected replacement: %v", diff)
+	for k, v := range diff.Attributes {
+		if strings.HasPrefix(k, "port_override.") {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// Issue #199: editing an attribute of an existing port_override block must
+// plan as a change.
+func TestDeviceDiff_PortOverrideEditIsDetected(t *testing.T) {
+	applied := deviceConfig(map[string]interface{}{"number": 1, "name": "old name", "port_profile_id": "profile-a"})
+	state := deviceState(t, applied, unifi.DevicePortOverrides{PortIDX: 1, Name: "old name", PortProfileID: "profile-a"})
+
+	assert.Empty(t, devicePortOverrideDiff(t, state, applied), "identical config and state must not diff")
+
+	for name, edited := range map[string]map[string]interface{}{
+		"name":            {"number": 1, "name": "new name", "port_profile_id": "profile-a"},
+		"port_profile_id": {"number": 1, "name": "old name", "port_profile_id": "profile-b"},
+		"poe_mode":        {"number": 1, "name": "old name", "port_profile_id": "profile-a", "poe_mode": "off"},
+		"forward":         {"number": 1, "name": "old name", "port_profile_id": "profile-a", "forward": "all"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			diff := devicePortOverrideDiff(t, state, deviceConfig(edited))
+			require.NotEmpty(t, diff, "editing %s must be planned", name)
+			changed := false
+			for k, v := range diff {
+				if strings.HasSuffix(k, "."+name) && v.New == edited[name] {
+					changed = true
+				}
+			}
+			assert.True(t, changed, "the diff must carry the new %s: %v", name, diff)
+		})
+	}
+}
+
+// A value the controller echoes for an attribute the config does not declare
+// must not produce a diff.
+func TestDeviceDiff_EchoedUndeclaredAttributeIsIgnored(t *testing.T) {
+	cfg := deviceConfig(map[string]interface{}{"number": 3, "name": "printer"})
+	echoed := unifi.DevicePortOverrides{
+		PortIDX:            3,
+		Name:               "printer",
+		PoeMode:            "auto",
+		Forward:            "all",
+		NATiveNetworkID:    "net-default",
+		SettingPreference:  "auto",
+		ExcludedNetworkIDs: []string{"net-guest"},
+	}
+
+	state := deviceState(t, cfg, echoed)
+	assert.Equal(t, "", state.Attributes[portOverrideAttrKey(t, state, "forward")])
+	assert.Empty(t, devicePortOverrideDiff(t, state, cfg))
+
+	// Control: with the echoed values in state the same config would diff.
+	raw := schema.TestResourceDataRaw(t, ResourceDevice().Schema, cfg)
+	raw.SetId("dev-1")
+	require.NoError(t, raw.Set("port_override", portOverridesForState([]unifi.DevicePortOverrides{echoed}, nil)))
+	assert.NotEmpty(t, devicePortOverrideDiff(t, raw.State(), cfg))
+}
+
+// portOverrideAttrKey returns the flatmap key of attr on the only
+// port_override element in state.
+func portOverrideAttrKey(t *testing.T, state *terraform.InstanceState, attr string) string {
+	t.Helper()
+	for k := range state.Attributes {
+		if strings.HasPrefix(k, "port_override.") && strings.HasSuffix(k, "."+attr) {
+			return k
+		}
+	}
+	t.Fatalf("no port_override %s in state: %v", attr, state.Attributes)
+	return ""
+}
+
+// Drift is planned back on attributes that are always tracked and on
+// unmanaged-when-unset attributes the config declares.
+func TestDeviceDiff_DriftIsDetected(t *testing.T) {
+	cfg := deviceConfig(map[string]interface{}{"number": 3, "name": "printer", "forward": "native", "poe_mode": "auto"})
+	inSync := unifi.DevicePortOverrides{PortIDX: 3, Name: "printer", Forward: "native", PoeMode: "auto", SettingPreference: "auto"}
+
+	assert.Empty(t, devicePortOverrideDiff(t, deviceState(t, cfg, inSync), cfg))
+
+	renamed := inSync
+	renamed.Name = "renamed in the UI"
+	assert.NotEmpty(t, devicePortOverrideDiff(t, deviceState(t, cfg, renamed), cfg), "name drift")
+
+	forwarded := inSync
+	forwarded.Forward = "all"
+	assert.NotEmpty(t, devicePortOverrideDiff(t, deviceState(t, cfg, forwarded), cfg), "forward drift")
 }
 
 func radioSet(items ...map[string]interface{}) *schema.Set {

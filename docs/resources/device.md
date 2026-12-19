@@ -123,6 +123,8 @@ Common use cases include:
 
 **Warning:** the controller stores port overrides as a single array on the device and the provider replaces the entire array on every apply. Any port whose override is set outside Terraform (e.g. via the UniFi UI or another tool) and is NOT declared here will have its override reset to the controller default on the next apply. Declare every port you want overridden.
 
+On a declared port, settings this resource does not model (for example STP edge mode, BPDU guard, forced speed / autonegotiation or port security) are preserved: the provider reads the port's current settings and overlays only the attributes above. A port that uses `port_profile_id` takes its settings from the profile instead.
+
 **Tagged-VLAN model:** there is no positive "allowed VLANs" list. With `forward = "customize"`, tagged traffic is *all* networks **minus** the ones listed in `excluded_network_ids`, so an empty `excluded_network_ids` means "trunk everything", not "trunk nothing". (see [below for nested schema](#nestedblock--port_override))
 - `radio` (Block Set) Per-band radio configuration for access points. Each block configures ONE band (`ng` = 2.4GHz, `na` = 5GHz, `6e` = 6GHz). Only the bands you declare are managed — undeclared bands are left untouched (the provider read-modify-writes the device's full radio table to preserve them, so declaring just one band will not wipe the others). Common uses: disable a band (`tx_power_mode = "disabled"`), pin a channel/width, or set a minimum-RSSI client kick. Applies to access points; has no effect on switches.
 
@@ -160,14 +162,14 @@ Optional:
 * Setting up high-availability connections
 * Connecting to servers requiring more bandwidth
 Note: All ports in the LAG must be sequential and have matching configurations.
-- `excluded_network_ids` (Set of String) Set of network IDs to exclude when `forward = "customize"`. Tagged traffic on the port is *all* networks minus the ones listed here, so an empty set means "trunk everything". Computed when not set, so the controller's current exclusions are preserved without producing a diff.
+- `excluded_network_ids` (Set of String) Set of network IDs to exclude when `forward = "customize"`. Tagged traffic on the port is *all* networks minus the ones listed here, so an empty set means "trunk everything". Left unset or empty, this attribute is not managed: the controller keeps its exclusions and they are not stored in state, so the list cannot be emptied through Terraform.
 - `forward` (String) VLAN forwarding mode for the port. Valid values are:
   * `all` - Forward all VLANs (trunk port)
   * `native` - Only forward untagged traffic (access port)
   * `customize` - Forward selected VLANs (use with `excluded_network_ids`)
   * `disabled` - Disable VLAN forwarding
 
-This attribute has NO default: leaving it unset keeps the port's existing forwarding behavior (the value is computed from the controller). Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty through Terraform — change it to another value instead.
+This attribute has NO default. Left unset, it is not managed: the controller keeps the port's forwarding behavior and the value is not stored in state. Note: once set it cannot be cleared back to empty through Terraform — change it to another value instead.
 - `name` (String) A friendly name for the port that will be displayed in the UniFi controller UI. Examples:
   * 'Uplink to Core Switch'
   * 'Conference Room AP'
@@ -178,7 +180,7 @@ This attribute has NO default: leaving it unset keeps the port's existing forwar
 * Trunk ports to specify the native VLAN
 * Management networks for network devices
 
-Computed when not set, so the controller's current value (which it may auto-populate on a port) is preserved without producing a diff. Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty through Terraform — change it to another network ID instead.
+Left unset, this attribute is not managed: the controller keeps its value (which it may auto-populate on a port) and it is not stored in state. Note: once set it cannot be cleared back to empty through Terraform — change it to another network ID instead.
 - `op_mode` (String) The operating mode of the port. Valid values are:
   * `switch` - Normal switching mode (default)
     - Standard port operation for connecting devices
@@ -202,17 +204,19 @@ Computed when not set, so the controller's current value (which it may auto-popu
 * `off` - Disable PoE on the port
   - For non-PoE devices
   - To prevent unwanted power delivery
+
+Left unset, this attribute is not managed: the controller keeps its value and it is not stored in state.
 - `port_profile_id` (String) The ID of a pre-configured port profile to apply to this port. Port profiles define settings like VLANs, PoE, and other port-specific configurations.
-- `setting_preference` (String) Whether the port's settings are taken from a profile (`auto`) or set per-port (`manual`). Valid values are `auto` and `manual`. Per-port VLAN overrides (`native_networkconf_id`, `tagged_vlan_mgmt`, `forward`, `excluded_network_ids`) generally require `setting_preference = "manual"` to persist on the controller; with `auto` the controller may revert inline overrides to profile/auto behavior. Setting this to `manual` also overrides any `port_profile_id` on the same port. Computed when not set, so the value the controller attaches to the port is preserved without producing a diff.
+- `setting_preference` (String) Whether the port's settings are taken from a profile (`auto`) or set per-port (`manual`). Valid values are `auto` and `manual`. Per-port VLAN overrides (`native_networkconf_id`, `tagged_vlan_mgmt`, `forward`, `excluded_network_ids`) generally require `setting_preference = "manual"` to persist on the controller; with `auto` the controller may revert inline overrides to profile/auto behavior. Setting this to `manual` also overrides any `port_profile_id` on the same port. Left unset, this attribute is not managed: the controller keeps the value it attaches to the port and it is not stored in state.
 - `tagged_vlan_mgmt` (String) VLAN tagging behavior for the port. Valid values are:
 * `auto` - Automatically handle VLAN tags (recommended)
 * `block_all` - Block all VLAN tagged traffic
 * `custom` - Custom VLAN configuration (use with `forward = "customize"` and `excluded_network_ids`)
 
-Computed when not set, so the controller's current value is preserved without producing a diff. Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty through Terraform — change it to another value instead.
+Left unset, this attribute is not managed: the controller keeps its value and it is not stored in state. Note: once set it cannot be cleared back to empty through Terraform — change it to another value instead.
 - `voice_networkconf_id` (String) The ID of the network to use for Voice over IP (VoIP) traffic on this port, for automatic voice-VLAN assignment in conjunction with LLDP-MED.
 
-Computed when not set, so the controller's current value is preserved without producing a diff. Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty through Terraform — change it to another network ID instead.
+Left unset, this attribute is not managed: the controller keeps its value and it is not stored in state. Note: once set it cannot be cleared back to empty through Terraform — change it to another network ID instead.
 
 
 <a id="nestedblock--radio"></a>

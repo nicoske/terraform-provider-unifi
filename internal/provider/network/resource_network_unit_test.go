@@ -23,18 +23,43 @@ type fakeNetworkClient struct {
 	getResp *unifi.Network
 	getErr  error
 
+	// getErrs, when set, gives the error of each successive GetNetwork call
+	// (the last one repeats); getErr is used otherwise.
+	getErrs  []error
+	getCalls int
+
 	getCalled bool
 	getID     string
+
+	// updateReq is the request body handed to UpdateNetwork.
+	updateReq *unifi.Network
 }
 
-func (f *fakeNetworkClient) UpdateNetwork(_ context.Context, _ string, _ *unifi.Network) (*unifi.Network, error) {
+// UpdateNetwork records the request body in updateReq and returns the canned updateResp/updateErr.
+func (f *fakeNetworkClient) UpdateNetwork(_ context.Context, _ string, n *unifi.Network) (*unifi.Network, error) {
+	f.updateReq = n
 	return f.updateResp, f.updateErr
 }
 
+// GetNetwork returns a copy, like the real client returns a freshly decoded object, so a caller
+// that mutates its result (Update overlays onto it) cannot alter later reads.
 func (f *fakeNetworkClient) GetNetwork(_ context.Context, _ string, id string) (*unifi.Network, error) {
 	f.getCalled = true
 	f.getID = id
-	return f.getResp, f.getErr
+	if len(f.getErrs) > 0 {
+		err := f.getErrs[min(f.getCalls, len(f.getErrs)-1)]
+		f.getCalls++
+		if err != nil || f.getResp == nil {
+			return nil, err
+		}
+		cp := *f.getResp
+		return &cp, nil
+	}
+	if f.getResp == nil {
+		return nil, f.getErr
+	}
+	cp := *f.getResp
+	return &cp, f.getErr
 }
 
 // TestResourceNetworkUpdate_ReReadOnNotFound covers the issue #98 regression: go-unifi v1.9.3
@@ -69,8 +94,9 @@ func TestResourceNetworkUpdate_ReReadOnNotFound(t *testing.T) {
 		fake := &fakeNetworkClient{
 			updateResp: nil,
 			updateErr:  unifi.ErrNotFound,
-			getResp:    nil,
-			getErr:     unifi.ErrNotFound,
+			// The pre-read finds the network; only the re-read after the PUT does not.
+			getResp: &unifi.Network{ID: "net1", Name: "lan", Purpose: "corporate"},
+			getErrs: []error{nil, unifi.ErrNotFound},
 		}
 		client := &base.Client{Client: fake, Site: "default"}
 
@@ -83,9 +109,56 @@ func TestResourceNetworkUpdate_ReReadOnNotFound(t *testing.T) {
 		diags := resourceNetworkUpdate(context.Background(), d, client)
 
 		assert.False(t, diags.HasError(), "genuine deletion must clear state, not error: %v", diags)
-		assert.True(t, fake.getCalled, "Update must re-read via GetNetwork on ErrNotFound")
+		assert.NotNil(t, fake.updateReq, "the PUT must be sent before the re-read")
+		assert.Equal(t, 2, fake.getCalls, "Update must re-read via GetNetwork on ErrNotFound")
 		assert.Equal(t, "", d.Id(), "genuinely deleted network must clear the ID so it is recreated")
 	})
+}
+
+// TestResourceNetworkUpdate_PreservesUnmodeledFields is the issue #201 regression guard: Update must
+// read the live network and overlay only the schema-managed fields, so settings the schema does not
+// model are not reset to their zero value by the controller's full-replacement PUT.
+func TestResourceNetworkUpdate_PreservesUnmodeledFields(t *testing.T) {
+	live := &unifi.Network{
+		ID:      "net1",
+		Name:    "lan",
+		Purpose: "corporate",
+		Enabled: true,
+
+		// Unmodeled by the schema.
+		DHCPDV6AllowSlaac:         true,
+		IPV6PDAutoPrefixidEnabled: true,
+		DHCPDNtpEnabled:           true,
+		DHCPDNtp1:                 "192.0.2.123",
+		IsNAT:                     true,
+		LteLanEnabled:             true,
+		AutoScaleEnabled:          true,
+		DHCPDConflictChecking:     true,
+	}
+	fake := &fakeNetworkClient{updateResp: live, getResp: live}
+	client := &base.Client{Client: fake, Site: "default"}
+
+	d := ResourceNetwork().TestResourceData()
+	d.SetId("net1")
+	require.NoError(t, d.Set("site", "default"))
+	require.NoError(t, d.Set("name", "lan-renamed"))
+	require.NoError(t, d.Set("purpose", "corporate"))
+	require.NoError(t, d.Set("enabled", true))
+
+	diags := resourceNetworkUpdate(context.Background(), d, client)
+	require.False(t, diags.HasError(), "unexpected diagnostics: %v", diags)
+
+	req := fake.updateReq
+	require.NotNil(t, req, "Update must call UpdateNetwork")
+	assert.Equal(t, "lan-renamed", req.Name, "managed field must carry the configured value")
+	assert.True(t, req.DHCPDV6AllowSlaac, "dhcpdv6_allow_slaac must be preserved")
+	assert.True(t, req.IPV6PDAutoPrefixidEnabled, "ipv6_pd_auto_prefixid_enabled must be preserved")
+	assert.True(t, req.DHCPDNtpEnabled, "dhcpd_ntp_enabled must be preserved")
+	assert.Equal(t, "192.0.2.123", req.DHCPDNtp1, "dhcpd_ntp_1 must be preserved")
+	assert.True(t, req.IsNAT, "is_nat must be preserved")
+	assert.True(t, req.LteLanEnabled, "lte_lan_enabled must be preserved")
+	assert.True(t, req.AutoScaleEnabled, "auto_scale_enabled must be preserved")
+	assert.True(t, req.DHCPDConflictChecking, "dhcpd_conflict_checking must be preserved")
 }
 
 // TestResourceNetwork_ipv6FieldsOptionalComputed is the offline guard for issue #96.
@@ -150,4 +223,92 @@ func TestResourceNetworkIpV6InterfaceTypeValidatorWired(t *testing.T) {
 	attr := ResourceNetwork().Schema["ipv6_interface_type"]
 	assert.NotNil(t, attr, "ipv6_interface_type attribute must exist")
 	assert.NotNil(t, attr.ValidateFunc, "ipv6_interface_type must keep a ValidateFunc wired")
+}
+
+// TestResourceNetworkGetResourceData_wanCredentialsEnabled guards that configured PPPoE credentials
+// are sent with their enable flags: the controller doesn't use wan_username/x_wan_password otherwise.
+func TestResourceNetworkGetResourceData_wanCredentialsEnabled(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		username string
+		password string
+	}{
+		{"both set", "username", "password"},
+		{"username only", "username", ""},
+		{"none set", "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := ResourceNetwork().TestResourceData()
+			require.NoError(t, d.Set("purpose", "wan"))
+			require.NoError(t, d.Set("wan_username", c.username))
+			require.NoError(t, d.Set("x_wan_password", c.password))
+
+			n, err := resourceNetworkGetResourceData(d)
+			require.NoError(t, err)
+			assert.Equal(t, c.username != "", n.WANPppoeUsernameEnabled)
+			assert.Equal(t, c.password != "", n.WANPppoePasswordEnabled)
+		})
+	}
+}
+
+// TestResourceNetworkSetResourceData_wanCredentialsEnabled guards that credentials the controller
+// has disabled read back empty, so the drift shows up as a diff against the configured values.
+func TestResourceNetworkSetResourceData_wanCredentialsEnabled(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		usernameEnabled  bool
+		passwordEnabled  bool
+		expectedUsername string
+		expectedPassword string
+	}{
+		{"both enabled", true, true, "username", "password"},
+		{"username only", true, false, "username", ""},
+		{"none enabled", false, false, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := ResourceNetwork().TestResourceData()
+			diags := resourceNetworkSetResourceData(&unifi.Network{
+				Purpose:                 "wan",
+				WANUsername:             "username",
+				XWANPassword:            "password",
+				WANPppoeUsernameEnabled: c.usernameEnabled,
+				WANPppoePasswordEnabled: c.passwordEnabled,
+			}, d, "default")
+			require.False(t, diags.HasError(), "%v", diags)
+			assert.Equal(t, c.expectedUsername, d.Get("wan_username"))
+			assert.Equal(t, c.expectedPassword, d.Get("x_wan_password"))
+		})
+	}
+}
+
+// TestResourceNetwork_subnetGateway guards the gateway address in `subnet` (issue #197): the
+// host bits of an explicit gateway such as .254 must reach the controller and come back on read,
+// while a network address keeps its long-standing meaning of "gateway .1".
+func TestResourceNetwork_subnetGateway(t *testing.T) {
+	write := func(t *testing.T, purpose, subnet string) string {
+		t.Helper()
+		d := ResourceNetwork().TestResourceData()
+		require.NoError(t, d.Set("name", "lan"))
+		require.NoError(t, d.Set("purpose", purpose))
+		require.NoError(t, d.Set("subnet", subnet))
+		n, err := resourceNetworkGetResourceData(d)
+		require.NoError(t, err)
+		return n.IPSubnet
+	}
+	read := func(t *testing.T, purpose, ipSubnet string) string {
+		t.Helper()
+		d := ResourceNetwork().TestResourceData()
+		diags := resourceNetworkSetResourceData(&unifi.Network{Name: "lan", Purpose: purpose, IPSubnet: ipSubnet}, d, "default")
+		require.False(t, diags.HasError(), "%v", diags)
+		subnet, ok := d.Get("subnet").(string)
+		require.True(t, ok)
+		return subnet
+	}
+
+	assert.Equal(t, "192.168.99.254/24", write(t, "corporate", "192.168.99.254/24"), "explicit gateway must be sent unchanged")
+	assert.Equal(t, "192.168.99.1/24", write(t, "corporate", "192.168.99.0/24"), "network address keeps the default gateway .1")
+	assert.Equal(t, "192.168.99.1/24", write(t, "corporate", "192.168.99.1/24"))
+
+	assert.Equal(t, "192.168.99.254/24", read(t, "corporate", "192.168.99.254/24"), "gateway .254 must not be dropped on read")
+	assert.Equal(t, "192.168.99.0/24", read(t, "corporate", "192.168.99.1/24"), "default gateway reads back as the network address")
 }
