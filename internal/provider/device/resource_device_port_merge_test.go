@@ -71,14 +71,56 @@ func TestMergePortOverrides_PreservesUnmodeledKeys(t *testing.T) {
 // A modeled key removed from the config is removed from the entry, not kept
 // from the current state.
 func TestMergePortOverrides_ClearedModeledKeyIsRemoved(t *testing.T) {
-	current := rawEntries(t, `[{"port_idx": 2, "name": "old name", "poe_mode": "auto", "stp_edge_state": "enabled"}]`)
+	current := rawEntries(t, `[{"port_idx": 2, "name": "old name", "op_mode": "aggregate",
+		"aggregate_members": [2, 3], "stp_edge_state": "enabled"}]`)
 	got, err := mergePortOverrides(current, []unifi.DevicePortOverrides{{PortIDX: 2}})
 	require.NoError(t, err)
 
 	p2 := entryByIdx(t, got, 2)
 	assert.NotContains(t, p2, "name")
-	assert.NotContains(t, p2, "poe_mode")
+	assert.NotContains(t, p2, "op_mode")
+	assert.NotContains(t, p2, "aggregate_members")
 	assert.Equal(t, "enabled", p2["stp_edge_state"], "unmodeled key still preserved")
+}
+
+// An attribute that is unmanaged when unset keeps the controller's value when
+// the declaration leaves it empty, and is replaced when the declaration sets it.
+func TestMergePortOverrides_UnsetUnmanagedKeyIsKept(t *testing.T) {
+	const entry = `[{"port_idx": 2, "name": "old name", "poe_mode": "auto", "native_networkconf_id": "net-a",
+		"tagged_vlan_mgmt": "custom", "forward": "customize", "excluded_networkconf_ids": ["net-x"],
+		"voice_networkconf_id": "net-voice", "setting_preference": "manual"}]`
+
+	got, err := mergePortOverrides(rawEntries(t, entry), []unifi.DevicePortOverrides{{PortIDX: 2, Name: "new name"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"port_idx":                 2,
+		"name":                     "new name",
+		"poe_mode":                 "auto",
+		"native_networkconf_id":    "net-a",
+		"tagged_vlan_mgmt":         "custom",
+		"forward":                  "customize",
+		"excluded_networkconf_ids": []any{"net-x"},
+		"voice_networkconf_id":     "net-voice",
+		"setting_preference":       "manual",
+	}, entryByIdx(t, got, 2))
+
+	got, err = mergePortOverrides(rawEntries(t, entry), []unifi.DevicePortOverrides{
+		{PortIDX: 2, PoeMode: "off", Forward: "all", ExcludedNetworkIDs: []string{"net-y"}},
+	})
+	require.NoError(t, err)
+	p2 := entryByIdx(t, got, 2)
+	assert.NotContains(t, p2, "name")
+	assert.Equal(t, "off", p2["poe_mode"])
+	assert.Equal(t, "all", p2["forward"])
+	assert.Equal(t, []any{"net-y"}, p2["excluded_networkconf_ids"])
+	assert.Equal(t, "net-a", p2["native_networkconf_id"], "undeclared key keeps the controller value")
+}
+
+// Every unmanaged-when-unset key must be a modeled key that toPortOverride emits.
+func TestPortOverrideUnmanagedWhenUnset_KeysAreModeled(t *testing.T) {
+	for attr, key := range portOverrideUnmanagedWhenUnset {
+		assert.Contains(t, portOverrideModeledKeys, key, "JSON key of %s", attr)
+	}
 }
 
 // Assigning a port profile starts the entry clean (what the UI stores), so

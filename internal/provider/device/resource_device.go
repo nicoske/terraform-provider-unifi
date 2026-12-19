@@ -114,15 +114,13 @@ func ResourceDevice() *schema.Resource {
 					"everything\", not \"trunk nothing\".",
 				Type:     schema.TypeSet,
 				Optional: true,
-				// Key set identity by port `number` only (see portOverrideSetHash):
-				// the controller auto-populates/echoes per-port VLAN fields
-				// (e.g. setting_preference or a native VLAN) on override entries
-				// the user never declared them on. Hashing the whole element would
-				// let such an echo change an element's identity and churn the set
-				// (perpetual add/remove diff). Combined with the Optional+Computed
-				// VLAN attributes below, an undeclared field reads back the
-				// controller value without producing a diff.
-				Set: portOverrideSetHash,
+				// The set hashes the whole element (default schema.HashResource), so
+				// an edit to any attribute of a block, or drift on it, is a diff.
+				// The controller echoes per-port fields (setting_preference, a
+				// native VLAN, ...) on entries the user never declared them on; to
+				// keep those echoes out of the hash, the attributes listed in
+				// portOverrideUnmanagedWhenUnset are stored in state only when the
+				// user sets them (see portOverridesForState).
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
 						"number": {
@@ -179,7 +177,8 @@ func ResourceDevice() *schema.Resource {
 								"  - Available on select UniFi switches\n" +
 								"* `off` - Disable PoE on the port\n" +
 								"  - For non-PoE devices\n" +
-								"  - To prevent unwanted power delivery",
+								"  - To prevent unwanted power delivery\n\n" +
+								"Left unset, this attribute is not managed: the controller keeps its value and it is not stored in state.",
 							Type:         schema.TypeString,
 							Optional:     true,
 							ValidateFunc: validation.StringInSlice([]string{"auto", "pasv24", "passthrough", "off"}, false),
@@ -206,24 +205,22 @@ func ResourceDevice() *schema.Resource {
 								"* Access ports where devices need untagged access\n" +
 								"* Trunk ports to specify the native VLAN\n" +
 								"* Management networks for network devices\n\n" +
-								"Computed when not set, so the controller's current value (which it may auto-populate on a port) " +
-								"is preserved without producing a diff. Note: the underlying field uses `omitempty`, so once set it " +
-								"cannot be cleared back to empty through Terraform — change it to another network ID instead.",
+								"Left unset, this attribute is not managed: the controller keeps its value (which it may " +
+								"auto-populate on a port) and it is not stored in state. Note: once set it cannot be cleared " +
+								"back to empty through Terraform — change it to another network ID instead.",
 							Type:     schema.TypeString,
 							Optional: true,
-							Computed: true,
 						},
 						"tagged_vlan_mgmt": {
 							Description: "VLAN tagging behavior for the port. Valid values are:\n" +
 								"* `auto` - Automatically handle VLAN tags (recommended)\n" +
 								"* `block_all` - Block all VLAN tagged traffic\n" +
 								"* `custom` - Custom VLAN configuration (use with `forward = \"customize\"` and `excluded_network_ids`)\n\n" +
-								"Computed when not set, so the controller's current value is preserved without producing a diff. " +
-								"Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty " +
-								"through Terraform — change it to another value instead.",
+								"Left unset, this attribute is not managed: the controller keeps its value and it is not stored " +
+								"in state. Note: once set it cannot be cleared back to empty through Terraform — change it to " +
+								"another value instead.",
 							Type:         schema.TypeString,
 							Optional:     true,
-							Computed:     true,
 							ValidateFunc: validation.StringInSlice([]string{"auto", "block_all", "custom"}, false),
 						},
 						"forward": {
@@ -232,32 +229,30 @@ func ResourceDevice() *schema.Resource {
 								"  * `native` - Only forward untagged traffic (access port)\n" +
 								"  * `customize` - Forward selected VLANs (use with `excluded_network_ids`)\n" +
 								"  * `disabled` - Disable VLAN forwarding\n\n" +
-								"This attribute has NO default: leaving it unset keeps the port's existing forwarding behavior " +
-								"(the value is computed from the controller). Note: the underlying field uses `omitempty`, so once " +
-								"set it cannot be cleared back to empty through Terraform — change it to another value instead.",
+								"This attribute has NO default. Left unset, it is not managed: the controller keeps the port's " +
+								"forwarding behavior and the value is not stored in state. Note: once set it cannot be cleared " +
+								"back to empty through Terraform — change it to another value instead.",
 							Type:         schema.TypeString,
 							Optional:     true,
-							Computed:     true,
 							ValidateFunc: validation.StringInSlice([]string{"all", "native", "customize", "disabled"}, false),
 						},
 						"excluded_network_ids": {
 							Description: "Set of network IDs to exclude when `forward = \"customize\"`. Tagged traffic on the port is " +
 								"*all* networks minus the ones listed here, so an empty set means \"trunk everything\". " +
-								"Computed when not set, so the controller's current exclusions are preserved without producing a diff.",
+								"Left unset or empty, this attribute is not managed: the controller keeps its exclusions and they " +
+								"are not stored in state, so the list cannot be emptied through Terraform.",
 							Type:     schema.TypeSet,
 							Optional: true,
-							Computed: true,
 							Elem:     &schema.Schema{Type: schema.TypeString},
 						},
 						"voice_networkconf_id": {
 							Description: "The ID of the network to use for Voice over IP (VoIP) traffic on this port, for automatic " +
 								"voice-VLAN assignment in conjunction with LLDP-MED.\n\n" +
-								"Computed when not set, so the controller's current value is preserved without producing a diff. " +
-								"Note: the underlying field uses `omitempty`, so once set it cannot be cleared back to empty " +
-								"through Terraform — change it to another network ID instead.",
+								"Left unset, this attribute is not managed: the controller keeps its value and it is not stored " +
+								"in state. Note: once set it cannot be cleared back to empty through Terraform — change it to " +
+								"another network ID instead.",
 							Type:     schema.TypeString,
 							Optional: true,
-							Computed: true,
 						},
 						"setting_preference": {
 							Description: "Whether the port's settings are taken from a profile (`auto`) or set per-port (`manual`). " +
@@ -265,10 +260,10 @@ func ResourceDevice() *schema.Resource {
 								"`tagged_vlan_mgmt`, `forward`, `excluded_network_ids`) generally require `setting_preference = \"manual\"` " +
 								"to persist on the controller; with `auto` the controller may revert inline overrides to profile/auto " +
 								"behavior. Setting this to `manual` also overrides any `port_profile_id` on the same port. " +
-								"Computed when not set, so the value the controller attaches to the port is preserved without producing a diff.",
+								"Left unset, this attribute is not managed: the controller keeps the value it attaches to the port " +
+								"and it is not stored in state.",
 							Type:         schema.TypeString,
 							Optional:     true,
-							Computed:     true,
 							ValidateFunc: validation.StringInSlice([]string{"auto", "manual"}, false),
 						},
 					},
@@ -636,15 +631,13 @@ func resourceDeviceRead(ctx context.Context, d *schema.ResourceData, meta interf
 }
 
 func resourceDeviceSetResourceData(resp *unifi.Device, d *schema.ResourceData, site string) diag.Diagnostics {
-	portOverrides := setFromPortOverrides(resp.PortOverrides)
-
 	values := map[string]interface{}{
 		"site":                site,
 		"mac":                 resp.MAC,
 		"name":                resp.Name,
 		"disabled":            resp.Disabled,
 		"switch_vlan_enabled": resp.SwitchVLANEnabled,
-		"port_override":       portOverrides,
+		"port_override":       portOverridesFromDevice(resp, d),
 		"radio":               radiosFromDevice(resp, d),
 		"ether_lighting":      etherLightingFromDevice(resp, d),
 	}
@@ -699,18 +692,75 @@ func radioSetHash(v interface{}) int {
 	return schema.HashString(name)
 }
 
-// portOverrideSetHash keys the `port_override` set by port `number` only, so the
-// controller echoing/auto-populating per-port fields (e.g. setting_preference or
-// a native VLAN) on an entry the user didn't declare them on does not change the
-// element's set identity and churn the set. Together with the Optional+Computed
-// VLAN attributes, an undeclared field reads back the controller value without a
-// perpetual add/remove diff. `number` is Required and unique per port
-// (setToPortOverrides already dedupes by PortIDX), so it is a sound stable key.
-// Mirrors the radioSetHash precedent.
-func portOverrideSetHash(v interface{}) int {
-	m, _ := v.(map[string]interface{})
-	number, _ := m["number"].(int)
-	return schema.HashInt(number)
+// portOverrideUnmanagedWhenUnset maps the `port_override` attributes that are
+// managed only when the user sets them to their `port_overrides` JSON key.
+// Left unset, the controller keeps its value (mergePortOverrides) and state
+// stores the zero value (portOverridesForState), so a value the controller
+// echoes on a port never produces a diff.
+var portOverrideUnmanagedWhenUnset = map[string]string{
+	"poe_mode":              "poe_mode",
+	"native_networkconf_id": "native_networkconf_id",
+	"tagged_vlan_mgmt":      "tagged_vlan_mgmt",
+	"forward":               "forward",
+	"excluded_network_ids":  "excluded_networkconf_ids",
+	"voice_networkconf_id":  "voice_networkconf_id",
+	"setting_preference":    "setting_preference",
+}
+
+// portOverrideAttrManaged reports whether the user manages attr on a port,
+// given that port's prior `port_override` element: a non-empty string, or a
+// non-empty set for excluded_network_ids.
+func portOverrideAttrManaged(prior map[string]interface{}, attr string) bool {
+	switch v := prior[attr].(type) {
+	case string:
+		return v != ""
+	case *schema.Set:
+		return v != nil && v.Len() > 0
+	default:
+		return false
+	}
+}
+
+// portOverridesFromDevice returns port_override state, tracking the
+// unmanaged-when-unset attributes only where the user sets them. The prior
+// elements are the previous state on refresh and the planned values after
+// create/update.
+func portOverridesFromDevice(resp *unifi.Device, d *schema.ResourceData) []map[string]interface{} {
+	prior := map[int]map[string]interface{}{}
+	if set, ok := d.Get("port_override").(*schema.Set); ok && set != nil {
+		for _, item := range set.List() {
+			m, _ := item.(map[string]interface{})
+			number, _ := m["number"].(int)
+			prior[number] = m
+		}
+	}
+	return portOverridesForState(resp.PortOverrides, prior)
+}
+
+// portOverridesForState converts the controller's port overrides to state. On
+// a port with a prior element, each attribute in portOverrideUnmanagedWhenUnset
+// is taken from the controller only when the prior element sets it, and stored
+// as its zero value otherwise. A port with no prior element (import, or an
+// override created outside Terraform) takes every attribute from the controller.
+func portOverridesForState(pos []unifi.DevicePortOverrides, prior map[int]map[string]interface{}) []map[string]interface{} {
+	list := make([]map[string]interface{}, 0, len(pos))
+	for _, po := range pos {
+		m := fromPortOverride(po)
+		if p, ok := prior[po.PortIDX]; ok {
+			for attr := range portOverrideUnmanagedWhenUnset {
+				if portOverrideAttrManaged(p, attr) {
+					continue
+				}
+				if attr == "excluded_network_ids" {
+					m[attr] = utils.StringSliceToSet(nil)
+				} else {
+					m[attr] = ""
+				}
+			}
+		}
+		list = append(list, m)
+	}
+	return list
 }
 
 // radiosFromDevice returns radio state for only the bands the user manages
@@ -857,6 +907,8 @@ var portOverrideModeledKeys = []string{
 //   - Modeled keys come from the declaration only: they are cleared from the
 //     current entry first, so a value removed from the config is removed from
 //     the controller too.
+//   - The exception is the keys of portOverrideUnmanagedWhenUnset: an empty
+//     declared value means "not managed", so the current value is kept.
 //   - Every other key on the current entry (stp_edge_state,
 //     stp_bpdu_guard_enabled, speed, autoneg, port_security_enabled, ...) is
 //     kept as-is, including `false` values.
@@ -889,8 +941,16 @@ func mergePortOverrides(current []map[string]any, declared []unifi.DevicePortOve
 			for k, v := range currentByIdx[po.PortIDX] {
 				entry[k] = v
 			}
+			kept := make(map[string]bool, len(portOverrideUnmanagedWhenUnset))
+			for _, k := range portOverrideUnmanagedWhenUnset {
+				kept[k] = true
+			}
 			for _, k := range portOverrideModeledKeys {
-				delete(entry, k)
+				// A declared value for a kept key is in the overlay and
+				// replaces the current one below.
+				if !kept[k] {
+					delete(entry, k)
+				}
 			}
 		}
 		for k, v := range overlay {
@@ -979,14 +1039,6 @@ func updateDeviceWithRawPortOverrides(ctx context.Context, c *base.Client, site 
 	return &respBody.Data[0], nil
 }
 
-func setFromPortOverrides(pos []unifi.DevicePortOverrides) []map[string]interface{} {
-	list := make([]map[string]interface{}, 0, len(pos))
-	for _, po := range pos {
-		list = append(list, fromPortOverride(po))
-	}
-	return list
-}
-
 func toPortOverride(data map[string]interface{}) (unifi.DevicePortOverrides, error) {
 	idx, _ := data["number"].(int)
 	name, _ := data["name"].(string)
@@ -1050,22 +1102,24 @@ func toPortOverride(data map[string]interface{}) (unifi.DevicePortOverrides, err
 }
 
 func fromPortOverride(po unifi.DevicePortOverrides) map[string]interface{} {
+	// op_mode has a schema default: an entry without one reads as that default,
+	// so it hashes like the configured element.
+	opMode := po.OpMode
+	if opMode == "" {
+		opMode = "switch"
+	}
 	return map[string]interface{}{
 		"number":          po.PortIDX,
 		"name":            po.Name,
 		"port_profile_id": po.PortProfileID,
-		"op_mode":         po.OpMode,
+		"op_mode":         opMode,
 		"poe_mode":        po.PoeMode,
 		// Inverse of the translation in toPortOverride: the member-list
 		// length is the LAG port count (0 / unset round-trips as an empty
 		// list, preserving the previous zero-value behavior).
 		"aggregate_num_ports": len(po.AggregateMembers),
-		// Per-port VLAN overrides, round-tripped unconditionally to match the
-		// existing fields above (keeps ImportStateVerify consistent). These
-		// attributes are Optional+Computed and the set is keyed by port number
-		// (portOverrideSetHash), so surfacing a value the controller populated on
-		// a port the user didn't declare it on is absorbed as the computed value
-		// instead of churning the set.
+		// Per-port VLAN overrides as the controller returns them;
+		// portOverridesForState drops the ones the user does not manage.
 		"native_networkconf_id": po.NATiveNetworkID,
 		"tagged_vlan_mgmt":      po.TaggedVLANMgmt,
 		"forward":               po.Forward,
