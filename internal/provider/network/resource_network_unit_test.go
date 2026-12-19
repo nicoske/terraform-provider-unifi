@@ -300,7 +300,9 @@ func TestResourceNetwork_subnetGateway(t *testing.T) {
 		d := ResourceNetwork().TestResourceData()
 		diags := resourceNetworkSetResourceData(&unifi.Network{Name: "lan", Purpose: purpose, IPSubnet: ipSubnet}, d, "default")
 		require.False(t, diags.HasError(), "%v", diags)
-		return d.Get("subnet").(string)
+		subnet, ok := d.Get("subnet").(string)
+		require.True(t, ok)
+		return subnet
 	}
 
 	assert.Equal(t, "192.168.99.254/24", write(t, "corporate", "192.168.99.254/24"), "explicit gateway must be sent unchanged")

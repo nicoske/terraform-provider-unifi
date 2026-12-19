@@ -240,7 +240,9 @@ func TestPortOverrideSet_HashesWholeElement(t *testing.T) {
 	ps := ResourceDevice().Schema["port_override"]
 	assert.Nil(t, ps.Set, "port_override must use the default whole-element hash")
 
-	hash := ps.ZeroValue().(*schema.Set).F
+	zero, ok := ps.ZeroValue().(*schema.Set)
+	require.True(t, ok)
+	hash := zero.F
 	base := portOverrideData(map[string]interface{}{"number": 5, "name": "a"})
 	same := portOverrideData(map[string]interface{}{"number": 5, "name": "a"})
 	renamed := portOverrideData(map[string]interface{}{"number": 5, "name": "b"})
