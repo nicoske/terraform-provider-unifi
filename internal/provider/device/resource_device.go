@@ -1002,20 +1002,25 @@ func structToMap(v any) (map[string]any, error) {
 }
 
 // getRawPortOverrides fetches the device's current `port_overrides` as raw
-// JSON objects, so keys unknown to go-unifi are not lost.
+// JSON objects, so keys unknown to go-unifi are not lost. Like go-unifi's
+// GetDevice it lists the site's devices and picks the one with this ID:
+// `stat/device/<x>` takes a MAC address and answers UnknownDevice for an ID.
 func getRawPortOverrides(ctx context.Context, c *base.Client, site, id string) ([]map[string]any, error) {
 	var respBody struct {
 		Data []struct {
+			ID            string           `json:"_id"`
 			PortOverrides []map[string]any `json:"port_overrides"`
 		} `json:"data"`
 	}
-	if err := c.Get(ctx, fmt.Sprintf("s/%s/stat/device/%s", site, id), nil, &respBody); err != nil {
+	if err := c.Get(ctx, fmt.Sprintf("s/%s/stat/device", site), nil, &respBody); err != nil {
 		return nil, err
 	}
-	if len(respBody.Data) != 1 {
-		return nil, unifi.ErrNotFound
+	for _, dev := range respBody.Data {
+		if dev.ID == id {
+			return dev.PortOverrides, nil
+		}
 	}
-	return respBody.Data[0].PortOverrides, nil
+	return nil, unifi.ErrNotFound
 }
 
 // updateDeviceWithRawPortOverrides PUTs req like go-unifi's UpdateDevice, but

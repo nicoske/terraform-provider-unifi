@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/filipowm/go-unifi/unifi"
@@ -236,8 +237,14 @@ type fakeDeviceAPI struct {
 	putBody map[string]any
 }
 
-func (f *fakeDeviceAPI) Get(_ context.Context, _ string, _ any, respBody any) error {
-	return roundTrip(map[string]any{"data": []any{f.device}}, respBody)
+// Get answers like the controller: the device list on `stat/device`, and
+// UnknownDevice on `stat/device/<id>`, which only takes a MAC address.
+func (f *fakeDeviceAPI) Get(_ context.Context, apiPath string, _ any, respBody any) error {
+	if apiPath != "s/default/stat/device" {
+		return fmt.Errorf("api.err.UnknownDevice: GET %s", apiPath)
+	}
+	other := map[string]any{"_id": "dev-0", "port_overrides": []any{map[string]any{"port_idx": 1, "name": "other device"}}}
+	return roundTrip(map[string]any{"data": []any{other, f.device}}, respBody)
 }
 
 func (f *fakeDeviceAPI) Put(_ context.Context, apiPath string, reqBody any, respBody any) error {
