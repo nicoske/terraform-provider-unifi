@@ -276,6 +276,11 @@ func resourceUserGetResourceData(d *schema.ResourceData) *unifi.User {
 	blocked, _ := d.Get("blocked").(bool)
 	devIDOverride, _ := d.Get("dev_id_override").(int)
 	virtualNetworkOverrideID, _ := d.Get("virtual_network_override_id").(string)
+	// An explicit "" turns the override off. Read it from the configuration: at apply the SDK can hand back the
+	// prior value for an empty Optional+Computed string.
+	if id, set := configuredVirtualNetworkOverrideID(d.GetRawConfig()); set && id == "" {
+		virtualNetworkOverrideID = ""
+	}
 
 	return &unifi.User{
 		MAC:                   mac,
