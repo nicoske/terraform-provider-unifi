@@ -179,8 +179,11 @@ func resourcePortForwardGetResourceData(d *schema.ResourceData) *unifi.PortForwa
 	proto, _ := d.Get("protocol").(string)
 	src, _ := d.Get("src_ip").(string)
 
-	var destinationIPs []unifi.PortForwardDestinationIPs
 	dips, _ := d.Get("destination_ips").([]interface{})
+	var destinationIPs []unifi.PortForwardDestinationIPs
+	if len(dips) > 0 {
+		destinationIPs = make([]unifi.PortForwardDestinationIPs, 0, len(dips))
+	}
 	for _, raw := range dips {
 		m, _ := raw.(map[string]interface{})
 		iface, _ := m["interface"].(string)

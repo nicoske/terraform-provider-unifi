@@ -22,7 +22,9 @@ func guestAccessWithPortal(t *testing.T, pc portalCustomizationModel) *unifi.Set
 	model := guestAccessModel{PortalCustomization: portal}
 	out, diags := model.AsUnifiModel(ctx)
 	require.False(t, diags.HasError(), diags)
-	return out.(*unifi.SettingGuestAccess)
+	ga, ok := out.(*unifi.SettingGuestAccess)
+	require.True(t, ok)
+	return ga
 }
 
 func TestGuestAccessModel_AsUnifiModel_LogoEnabled(t *testing.T) {
