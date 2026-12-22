@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. Entries are derived from
 [GitHub Releases](https://github.com/nicoske/terraform-provider-unifi/releases) notes, generated from conventional commits;
 internal and maintenance changes are not listed.
+## [v1.2.1](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.2.1) (2026-12-22)
+
+### 🔧 Bug Fixes
+
+* fix(network): read PPPoE credentials back on controllers before 8.0
+
 ## [v1.2.0](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.2.0) (2026-12-19)
 
 ### ✨ New Features
