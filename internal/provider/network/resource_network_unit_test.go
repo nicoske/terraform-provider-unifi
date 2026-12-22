@@ -281,6 +281,33 @@ func TestResourceNetworkSetResourceData_wanCredentialsEnabled(t *testing.T) {
 	}
 }
 
+// TestInferPPPoECredentialFlags guards the read of wan_username / x_wan_password on
+// controllers before 8.0, which never return the credential flags: the stored
+// credentials must still be read back. A controller with the flags is left alone.
+func TestInferPPPoECredentialFlags(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		supported bool
+		username  string
+		password  string
+		wantUser  bool
+		wantPass  bool
+	}{
+		{"no flags, both stored", false, "username", "password", true, true},
+		{"no flags, username only", false, "username", "", true, false},
+		{"no flags, nothing stored", false, "", "", false, false},
+		{"flags supported, left as returned", true, "username", "password", false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			n := &unifi.Network{Purpose: "wan", WANUsername: c.username, XWANPassword: c.password}
+			inferPPPoECredentialFlags(n, c.supported)
+			assert.Equal(t, c.wantUser, n.WANPppoeUsernameEnabled)
+			assert.Equal(t, c.wantPass, n.WANPppoePasswordEnabled)
+		})
+	}
+	inferPPPoECredentialFlags(nil, false)
+}
+
 // TestResourceNetwork_subnetGateway guards the gateway address in `subnet` (issue #197): the
 // host bits of an explicit gateway such as .254 must reach the controller and come back on read,
 // while a network address keeps its long-standing meaning of "gateway .1".

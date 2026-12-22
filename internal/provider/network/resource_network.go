@@ -871,6 +871,7 @@ func resourceNetworkCreate(ctx context.Context, d *schema.ResourceData, meta int
 
 	d.SetId(resp.ID)
 
+	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 
@@ -1239,6 +1240,18 @@ func wireguardPublicKey(privateKeyB64 string) (string, error) {
 	return base64.StdEncoding.EncodeToString(pub), nil
 }
 
+// inferPPPoECredentialFlags fills in the PPPoE credential flags for a controller
+// that has none (before 8.0): such a controller always uses the stored
+// credentials, so a non-empty value counts as enabled. Without this the read
+// below would drop wan_username and x_wan_password on every refresh.
+func inferPPPoECredentialFlags(resp *unifi.Network, supported bool) {
+	if supported || resp == nil {
+		return
+	}
+	resp.WANPppoeUsernameEnabled = resp.WANUsername != ""
+	resp.WANPppoePasswordEnabled = resp.XWANPassword != ""
+}
+
 func resourceNetworkSetResourceData(resp *unifi.Network, d *schema.ResourceData, site string) diag.Diagnostics {
 	wanType := ""
 	wanDNS := []string{}
@@ -1473,6 +1486,7 @@ func resourceNetworkRead(ctx context.Context, d *schema.ResourceData, meta inter
 		return diag.FromErr(err)
 	}
 
+	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 
@@ -1527,6 +1541,7 @@ func resourceNetworkUpdate(ctx context.Context, d *schema.ResourceData, meta int
 		return nil
 	}
 
+	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 

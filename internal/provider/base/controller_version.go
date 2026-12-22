@@ -44,6 +44,17 @@ func (c *Client) SupportsDNSRecords() bool {
 	return c.Version.GreaterThanOrEqual(ControllerVersionDNSRecords)
 }
 
+// SupportsPPPoECredentialFlags reports whether the controller stores
+// wan_pppoe_username_enabled / wan_pppoe_password_enabled. Controllers before
+// 8.0 ignore both and never return them. A client without a version (unit
+// tests) counts as a current controller.
+func (c *Client) SupportsPPPoECredentialFlags() bool {
+	if c.Version == nil {
+		return true
+	}
+	return c.Version.GreaterThanOrEqual(ControllerV8)
+}
+
 func CheckMinimumControllerVersion(versionString string) error {
 	v, err := version.NewVersion(versionString)
 	if err != nil {
