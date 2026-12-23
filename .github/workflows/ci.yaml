@@ -25,6 +25,18 @@ jobs:
 
       - run: "go build ./..."
 
+  test:
+    runs-on: "ubuntu-latest"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: "go.mod"
+          check-latest: true
+
+      # Unit tests only: the acceptance package needs a controller and runs in acctest.yml.
+      - run: go list ./... | grep -v /internal/provider/acctest | xargs go test
+
   lint:
     runs-on: "ubuntu-latest"
     steps:
