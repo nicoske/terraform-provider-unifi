@@ -25,8 +25,10 @@ on:
       - "docker-compose.yaml"
       - ".github/workflows/acctest.yml"
       - "Makefile"
+  # Weekly: the code is fixed between pushes, so this only catches drift in the
+  # floating controller image tags and the Terraform CLI.
   schedule:
-    - cron: "0 13 * * *"
+    - cron: "0 13 * * 1"
   workflow_dispatch:
 
 permissions:
