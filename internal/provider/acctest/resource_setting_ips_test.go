@@ -233,8 +233,11 @@ func TestAccSettingIps_dnsFilters(t *testing.T) {
 	})
 }
 
+// The tests that configure suppression.alerts run on their own site: the
+// controller clears a site's suppression alerts whenever a network on that site
+// is deleted, and other tests delete networks on the default site in parallel.
 func TestAccSettingIps_suppression(t *testing.T) {
-	t.Skip("Flaky! Alerts often cause ImportStateVerify attributes not equivalent on 2nd step")
+	t.Skip("An alert added on update without tracking reads back tracking as an empty list instead of null: inconsistent result after apply")
 	AcceptanceTest(t, AcceptanceTestCase{
 		VersionConstraint: ">= 8.0",
 		Lock:              settingIpsLock,
@@ -291,10 +294,7 @@ func TestAccSettingIps_comprehensive(t *testing.T) {
 					resource.TestCheckResourceAttr("unifi_setting_ips.test", "suppression.whitelist.#", "1"),
 				),
 			},
-			// suppression.alerts is populated asynchronously by the controller; the GET-backed import
-			// can lag the PUT echo, intermittently failing ImportStateVerify with "attributes not
-			// equivalent" on suppression.alerts.*. Ignore just that attribute path.
-			pt.ImportStepWithSite("unifi_setting_ips.test", "suppression.alerts"),
+			pt.ImportStepWithSite("unifi_setting_ips.test"),
 		},
 	})
 }
@@ -317,10 +317,7 @@ func TestAccSettingIps_comprehensiveBefore8(t *testing.T) {
 					resource.TestCheckResourceAttr("unifi_setting_ips.test", "suppression.whitelist.#", "1"),
 				),
 			},
-			// suppression.alerts is populated asynchronously by the controller; the GET-backed import
-			// can lag the PUT echo, intermittently failing ImportStateVerify with "attributes not
-			// equivalent" on suppression.alerts.*. Ignore just that attribute path.
-			pt.ImportStepWithSite("unifi_setting_ips.test", "suppression.alerts"),
+			pt.ImportStepWithSite("unifi_setting_ips.test"),
 		},
 	})
 }
@@ -608,7 +605,12 @@ resource "unifi_setting_ips" "test" {
 
 func testAccSettingIpsConfigSuppression() string {
 	return `
+resource "unifi_site" "test" {
+  description = "test"
+}
+
 resource "unifi_setting_ips" "test" {
+  site = unifi_site.test.name
   ips_mode      = "ids"
   enabled_networks = ["LAN"]
   suppression = {
@@ -631,7 +633,12 @@ func testAccSettingIpsConfigSuppressionUpdated(t *testing.T) string {
 	t.Helper()
 	subnet, vlanID := pt.GetTestVLAN(t)
 	return fmt.Sprintf(`
+resource "unifi_site" "test" {
+  description = "test"
+}
+
 resource "unifi_network" "test" {
+	  site = unifi_site.test.name
 	  name = "Test"
 	  purpose = "corporate"
 	  subnet = %q
@@ -679,7 +686,12 @@ resource "unifi_setting_ips" "test" {
 func testAccSettingIpsConfigComprehensive(t *testing.T) string {
 	t.Helper()
 	return `
+resource "unifi_site" "test" {
+  description = "test"
+}
+
 resource "unifi_setting_ips" "test" {
+  site = unifi_site.test.name
   ips_mode = "ids"
   restrict_torrents = true
   advanced_filtering_preference = "manual"
@@ -715,7 +727,12 @@ resource "unifi_setting_ips" "test" {
 func testAccSettingIpsConfigComprehensiveBefore8(t *testing.T) string {
 	t.Helper()
 	return `
+resource "unifi_site" "test" {
+  description = "test"
+}
+
 resource "unifi_setting_ips" "test" {
+  site = unifi_site.test.name
   ips_mode = "ids"
   restrict_torrents = true
 
