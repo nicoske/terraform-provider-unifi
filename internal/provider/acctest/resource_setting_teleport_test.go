@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 
@@ -14,36 +15,44 @@ import (
 var settingTeleportLock = &sync.Mutex{}
 
 func TestAccSettingTeleport(t *testing.T) {
+	subnet, vlan := pt.GetTestVLAN(t)
+	networkName := acctest.RandomWithPrefix("tfacc")
+
 	AcceptanceTest(t, AcceptanceTestCase{
 		VersionConstraint: ">= 7.2",
 		Lock:              settingTeleportLock,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccSettingTeleportConfig(true, ""),
+				Config: testAccSettingTeleportConfig(true, "192.168.100.0/24"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet("unifi_setting_teleport.test", "id"),
 					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "site", "default"),
 					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "enabled", "true"),
-					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", ""),
+					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", "192.168.100.0/24"),
 				),
 				ConfigPlanChecks: pt.CheckResourceActions("unifi_setting_teleport.test", plancheck.ResourceActionCreate),
 			},
 			pt.ImportStepWithSite("unifi_setting_teleport.test"),
 			{
-				Config: testAccSettingTeleportConfig(true, "192.168.100.0/24"),
+				Config: testAccSettingTeleportConfig(true, "192.168.101.0/24"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "enabled", "true"),
-					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", "192.168.100.0/24"),
+					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", "192.168.101.0/24"),
 				),
 				ConfigPlanChecks: pt.CheckResourceActions("unifi_setting_teleport.test", plancheck.ResourceActionUpdate),
 			},
+			// An unset subnet keeps the controller's value instead of storing it empty.
 			{
 				Config: testAccSettingTeleportConfigWithoutSubnet(false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "enabled", "false"),
-					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", ""),
+					resource.TestCheckResourceAttr("unifi_setting_teleport.test", "subnet", "192.168.101.0/24"),
 				),
 				ConfigPlanChecks: pt.CheckResourceActions("unifi_setting_teleport.test", plancheck.ResourceActionUpdate),
+			},
+			{
+				Config: testAccSettingTeleportConfigWithoutSubnet(false) + testAccNetworkConfig(networkName, subnet, vlan, false, nil),
+				Check:  resource.TestCheckResourceAttrSet("unifi_network.test", "id"),
 			},
 		},
 	})

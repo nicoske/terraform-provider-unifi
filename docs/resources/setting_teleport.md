@@ -36,7 +36,7 @@ resource "unifi_setting_teleport" "example" {
 ### Optional
 
 - `site` (String) The name of the UniFi site where this resource should be applied. If not specified, the default site will be used.
-- `subnet` (String) The subnet CIDR for Teleport (e.g., `192.168.1.0/24`). Can be empty but must be set explicitly.
+- `subnet` (String) The subnet CIDR for Teleport (e.g., `192.168.1.0/24`). When unset, the controller keeps its current value. An empty value is not accepted: the controller then fails every network creation.
 
 ### Read-Only
 
