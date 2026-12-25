@@ -1,0 +1,95 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+
+  extends: [
+    "config:best-practices", // recommended rules, actions pinned by SHA
+    ":semanticCommits",
+  ],
+
+  // Renovate skips forks unless told otherwise.
+  forkProcessing: "enabled",
+
+  // --- When -----------------------------------------------------------------
+  timezone: "Europe/Brussels",
+  schedule: ["before 6am on monday"],
+  minimumReleaseAge: "3 days",
+
+  // --- How many -------------------------------------------------------------
+  // Every pull request runs the full acceptance matrix (20 controllers), so
+  // keep them few and rebase only on conflict.
+  prConcurrentLimit: 4,
+  rebaseWhen: "conflicted",
+
+  // --- What they look like --------------------------------------------------
+  labels: ["dependencies"],
+  semanticCommitType: "build",
+  semanticCommitScope: "deps",
+  dependencyDashboard: { enabled: true },
+
+  // --- Security fixes: any day, in one pull request -------------------------
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: {
+    enabled: true,
+    groupName: "vulnerable dependencies",
+    labels: ["dependencies", "security"],
+  },
+
+  postUpdateOptions: ["gomodTidy"],
+
+  packageRules: [
+    // --- Groups ---
+    {
+      description: "Go modules",
+      matchManagers: ["gomod"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "go modules",
+    },
+    {
+      description: "Terraform plugin libraries: they are released together and break together",
+      matchManagers: ["gomod"],
+      matchPackageNames: ["/^github\\.com/hashicorp/terraform-plugin-/"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "terraform plugin libraries",
+    },
+    {
+      description: "GitHub Actions and the linter they run",
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "github actions",
+      semanticCommitType: "ci",
+    },
+
+    // --- Held back ---
+    {
+      description: "Major versions wait for a tick in the dependency dashboard",
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Go: patch releases only, a new minor is a manual change",
+      matchManagers: ["gomod"],
+      matchDepTypes: ["golang"],
+      rangeStrategy: "bump",
+      separateMinorPatch: true,
+      groupName: "go",
+    },
+    {
+      matchManagers: ["gomod"],
+      matchDepTypes: ["golang"],
+      matchUpdateTypes: ["major", "minor"],
+      enabled: false,
+    },
+
+    // --- Ignored ---
+    {
+      description: "SDK: our fork, pinned to a commit in go.mod and updated by hand",
+      matchPackageNames: ["github.com/filipowm/go-unifi", "github.com/nicoske/go-unifi"],
+      enabled: false,
+    },
+    {
+      description: "Controller image: the version comes from the test matrix",
+      matchPackageNames: ["jacobalberty/unifi"],
+      enabled: false,
+    },
+  ],
+}
