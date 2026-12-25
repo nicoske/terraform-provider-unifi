@@ -137,7 +137,9 @@ Comprehensive documentation is available on the [OpenTofu Registry](https://sear
 
 Contributions are welcome! Please follow [contributing guide](./.github/CONTRIBUTING.md).
 
-The provider is built on top of the [go-unifi](https://github.com/filipowm/go-unifi) SDK.
+The provider is built on top of the [filipowm/go-unifi](https://github.com/filipowm/go-unifi) SDK, through our
+[nicoske/go-unifi](https://github.com/nicoske/go-unifi/tree/release/v1.9) fork (branch `release/v1.9`), which `go.mod`
+pulls in with a `replace` directive.
 
 ## License
 

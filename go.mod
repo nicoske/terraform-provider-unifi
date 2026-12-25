@@ -224,3 +224,5 @@ require (
 	gotest.tools/v3 v3.5.2 // indirect
 	tags.cncf.io/container-device-interface v1.1.0 // indirect
 )
+
+replace github.com/filipowm/go-unifi => github.com/nicoske/go-unifi v1.9.4-0.20261225215632-c51d9165b6da
