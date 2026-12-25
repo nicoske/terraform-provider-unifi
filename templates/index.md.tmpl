@@ -76,10 +76,10 @@ This provider is a fork of the original [paultyng/terraform-provider-unifi](http
 
 ### Key Differences and Improvements
 
-| Feature | paultyng/unifi | filipowm/unifi |
+| Feature | paultyng/unifi | nicoske/unifi |
 |---------|---------------|----------------|
-| Framework | Terraform SDK v2 | Terraform Plugin Framework |
-| Controller Support | UniFi Controller v6.x | UniFi Controller v6.x and later (including v9.x) |
+| Framework | Terraform SDK v2 | Terraform Plugin Framework, with some resources still on SDK v2 |
+| Controller Support | UniFi Controller v6.x | UniFi Controller v6.x and later (including v10.x) |
 | Authentication | Username/Password | Username/Password and API Key |
 | Resource Organization | Flat structure | Organized by domain (settings, dns, etc.) |
 | Validation | Basic | Enhanced with custom validators |
@@ -91,14 +91,14 @@ This provider is a fork of the original [paultyng/terraform-provider-unifi](http
 
 1. **Update Provider Configuration**
 
-   Change your provider source from `paultyng/unifi` to `filipowm/unifi`:
+   Change your provider source from `paultyng/unifi` to `nicoske/unifi`:
 
    ```hcl
    terraform {
      required_providers {
        unifi = {
-         source  = "filipowm/unifi"
-         version = "~> 0.0.1"  # Use the latest version
+         source  = "nicoske/unifi"
+         version = "~> 1.3"
        }
      }
    }
@@ -204,6 +204,6 @@ For developers extending or customizing the provider:
 
 If you encounter issues during migration:
 
-1. Check the [documentation](https://registry.terraform.io/providers/filipowm/unifi/latest/docs)
-2. Review examples in the [GitHub repository](https://github.com/filipowm/terraform-provider-unifi)
+1. Check the [documentation](https://search.opentofu.org/provider/nicoske/unifi/latest)
+2. Review examples in the [GitHub repository](https://github.com/nicoske/terraform-provider-unifi)
 3. Open an issue on GitHub for assistance

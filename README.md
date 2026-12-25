@@ -5,8 +5,8 @@
 
 # UniFi Terraform Provider
 
-A Terraform provider for managing Ubiquiti's UniFi network controller. This provider allows you to automate 
-the configuration of your UniFi network infrastructure using Terraform.
+A Terraform provider for managing Ubiquiti's UniFi network controller. This provider allows you to automate
+the configuration of your UniFi network infrastructure using OpenTofu or Terraform.
 
 This repository is a maintained fork of
 [filipowm/terraform-provider-unifi](https://github.com/filipowm/terraform-provider-unifi), itself a fork of
@@ -19,7 +19,7 @@ Use a hard-wired connection to your controller to use this provider.
 ## Features
 
 - Manage UniFi network resources using Infrastructure as Code
-- Support for **UniFi Controller version 6.x and later**
+- Support for **UniFi Controller version 6.x and later**, acceptance-tested on 6.5 through 10.x
 - Compatible with UDM, UDM-Pro, UCG, and standard controller deployments
 - Comprehensive resource management including:
     - Network/WLAN configuration
@@ -38,10 +38,19 @@ terraform {
     required_providers {
         unifi = {
             source  = "nicoske/unifi"
-            version = "~> 1.2"
+            version = "~> 1.3"
         }
     }
 }
+```
+
+### Switching from filipowm/unifi
+
+Change the `source` as above, then point the existing state at this provider:
+
+```shell
+tofu state replace-provider registry.opentofu.org/filipowm/unifi registry.opentofu.org/nicoske/unifi
+tofu init -upgrade
 ```
 
 ## Authentication
@@ -115,14 +124,14 @@ Comprehensive documentation is available on the [OpenTofu Registry](https://sear
 - [x] Add support for more setting resources (eg. guest access, connectivity, country, IPS/IDS, etc.)
 - [x] Support API key authentication
 - [x] Improve documentation
-- [ ] Allow muxing of Terraform Plugin Framework resources with Terraform Plugin SDK v2 resources
+- [x] Allow muxing of Terraform Plugin Framework resources with Terraform Plugin SDK v2 resources
 - [ ] Migrate all resources to the Terraform Plugin Framework
-- [x] Fix flaky tests
+- [ ] Fix the remaining flaky tests
 - [x] Implement validation for fields and structures
 - [x] Increase test coverage and make tests more reliable
 - [x] Update all dependencies to the latest versions
 - [x] Switch to [filipowm/go-unifi](https://github.com/filipowm/go-unifi) SDK
-- [x] Support newest controller versions (9.x)
+- [x] Support newest controller versions (10.x)
 
 ## Contributing
 
@@ -136,7 +145,7 @@ This provider is licensed under the [LICENSE](./LICENSE) file.
 
 ## Acknowledgements
 
-This project is a fork of [paultyng/terraform-provider-unifi](https://github.com/paultyng/terraform-provider-unifi). We extend our heartfelt gratitude to Paul Tyng and all the contributors of the original provider for their outstanding work. Their efforts have laid a solid foundation for this fork.
+This project builds on [filipowm/terraform-provider-unifi](https://github.com/filipowm/terraform-provider-unifi) and on the original [paultyng/terraform-provider-unifi](https://github.com/paultyng/terraform-provider-unifi). We extend our heartfelt gratitude to Mateusz Filipowicz, Paul Tyng and all the contributors of both providers for their outstanding work. Their efforts have laid a solid foundation for this fork.
 
 Our goal with this fork is to build upon their excellent work by:
 
