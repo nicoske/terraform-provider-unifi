@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/apparentlymart/go-cidr/cidr"
-	mapset "github.com/deckarep/golang-set/v2"
+	mapset "github.com/deckarep/golang-set/v3"
 )
 
 const (
