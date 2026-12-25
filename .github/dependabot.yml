@@ -1,15 +1,20 @@
 version: 2
 updates:
-  # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every weekday
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]
 
-  # Maintain dependencies for Go modules
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      # Check for updates to Go modules every weekday
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      go-modules:
+        patterns: ["*"]
+    ignore:
+      # Replaced by our fork in go.mod and bumped by hand.
+      - dependency-name: "github.com/filipowm/go-unifi"

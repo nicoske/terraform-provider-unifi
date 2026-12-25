@@ -5,7 +5,13 @@ on:
     tags:
       - "v*"
 jobs:
+  acceptance:
+    uses: ./.github/workflows/acctest.yml
+    permissions:
+      contents: read
+
   goreleaser:
+    needs: acceptance
     runs-on: ubuntu-latest
     concurrency: release
     permissions:
