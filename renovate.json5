@@ -1,0 +1,67 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:best-practices", ":semanticCommits"],
+  ignorePresets: [":semanticPrefixFixDepsChoreOthers"],
+  forkProcessing: "enabled",
+  timezone: "UTC",
+  schedule: ["before 6am on monday"],
+  minimumReleaseAge: "3 days",
+  prConcurrentLimit: 4, // each PR runs the full matrix
+  rebaseWhen: "conflicted",
+  labels: ["dependencies"],
+  semanticCommitType: "build",
+  semanticCommitScope: "deps",
+  dependencyDashboard: { enabled: true },
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: {
+    enabled: true,
+    groupName: "vulnerable dependencies",
+    labels: ["dependencies", "security"],
+  },
+  postUpdateOptions: ["gomodTidy", "gomodUpdateImportPaths"],
+  packageRules: [
+    {
+      matchManagers: ["gomod"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "go modules",
+    },
+    {
+      matchPackageNames: ["/^github\\.com/hashicorp/terraform-plugin-/"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "terraform plugins",
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "github actions",
+      semanticCommitType: "ci",
+    },
+    {
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      matchDepTypes: ["golang"],
+      rangeStrategy: "bump",
+      separateMinorPatch: true,
+      groupName: "go",
+    },
+    {
+      matchDepTypes: ["golang"],
+      matchUpdateTypes: ["major", "minor"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      // later tags come from upstream, without our fixes
+      matchPackageNames: ["github.com/nicoske/go-unifi"],
+      allowedVersions: "<1.10",
+      minimumReleaseAge: null,
+      groupName: "unifi sdk",
+    },
+    {
+      // replaced by nicoske/go-unifi
+      matchPackageNames: ["github.com/filipowm/go-unifi"],
+      enabled: false,
+    },
+  ],
+}
