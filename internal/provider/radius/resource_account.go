@@ -209,6 +209,7 @@ func resourceAccountRead(ctx context.Context, d *schema.ResourceData, meta inter
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceAccountSetResourceData(resp, d, site)
 }
 

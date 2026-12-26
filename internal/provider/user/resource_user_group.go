@@ -147,6 +147,7 @@ func resourceUserGroupRead(ctx context.Context, d *schema.ResourceData, meta int
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceUserGroupSetResourceData(resp, d)
 }
 

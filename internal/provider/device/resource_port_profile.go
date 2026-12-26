@@ -554,6 +554,7 @@ func resourcePortProfileRead(ctx context.Context, d *schema.ResourceData, meta i
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourcePortProfileSetResourceData(resp, d, site)
 }
 

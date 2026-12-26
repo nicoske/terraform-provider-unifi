@@ -369,6 +369,7 @@ func resourceRadiusProfileRead(ctx context.Context, d *schema.ResourceData, meta
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceRadiusProfileSetResourceData(resp, d, site)
 }
 

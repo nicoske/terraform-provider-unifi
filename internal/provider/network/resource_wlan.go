@@ -587,6 +587,7 @@ func resourceWLANRead(ctx context.Context, d *schema.ResourceData, meta interfac
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceWLANSetResourceData(resp, d, site)
 }
 
