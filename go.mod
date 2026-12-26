@@ -1,6 +1,6 @@
 module github.com/filipowm/terraform-provider-unifi
 
-go 1.26.0
+go 1.27.5
 
 //replace github.com/filipowm/go-unifi v1.8.0 => ../go-unifi
 // replace github.com/hashicorp/terraform-plugin-docs => ../../hashicorp/terraform-plugin-docs
