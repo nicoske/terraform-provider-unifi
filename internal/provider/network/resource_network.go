@@ -1487,6 +1487,7 @@ func resourceNetworkRead(ctx context.Context, d *schema.ResourceData, meta inter
 	}
 
 	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
+	base.RefreshID(d, resp.ID)
 	return resourceNetworkSetResourceData(resp, d, site)
 }
 

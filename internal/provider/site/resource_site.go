@@ -134,6 +134,7 @@ func resourceSiteRead(ctx context.Context, d *schema.ResourceData, meta interfac
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, site.ID)
 	return resourceSiteSetResourceData(site, d)
 }
 

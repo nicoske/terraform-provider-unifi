@@ -193,6 +193,7 @@ func resourceSettingRadiusRead(ctx context.Context, d *schema.ResourceData, meta
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceSettingRadiusSetResourceData(resp, d, site)
 }
 
