@@ -37,10 +37,11 @@ concurrency:
 
 jobs:
   test:
-    name: Matrix Test
+    name: Matrix Test (${{ matrix.unifi.version }})
     runs-on: ubuntu-latest
     env:
       UNIFI_ACCTEST_SCOPE: all
+      UNIFI_VERSION: ${{ matrix.unifi.version }}@${{ matrix.unifi.digest }}
     # Must exceed the total retry budget below (retry step: timeout_minutes 20 x
     # max_attempts 3 = 60m) so attempts 2-3 can actually run on a timeout. A
     # job-level timeout at/below a single attempt would kill the job during
@@ -49,27 +50,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        unifi_version:
-          - "v6.5"
-          - "v6"
-          - "v7.0"
-          - "v7.1"
-          - "v7.2"
-          - "v7.3"
-          - "v7.4"
-          - "v7.5"
-          - "v7"
-          - "v8.0"
-          - "v8.1"
-          - "v8.2"
-          - "v8.3"
-          - "v8.4"
-          - "v8.5"
-          - "v8.6"
-          - "v8"
-          - "v9.0"
-          - "v9"
-          - "latest"
+        unifi:
+          - { version: "v6.5", digest: "sha256:74e2a6c97ff0ad9dba7a8a2c2cb5c81fe1d06fbee9e4c20a12bb4322a2517b71" }
+          - { version: "v6", digest: "sha256:74e2a6c97ff0ad9dba7a8a2c2cb5c81fe1d06fbee9e4c20a12bb4322a2517b71" }
+          - { version: "v7.0", digest: "sha256:2660011d43837118ce59f1f5192d8069d3975d11da44e8d597b7cf1d8657d55f" }
+          - { version: "v7.1", digest: "sha256:b7471df60d2e0696c9e7589bdce000bc0382c79d080d2028ebba8089c8ca32fa" }
+          - { version: "v7.2", digest: "sha256:358bcab2282edd8cdd8830efacef786b69c2ff863aa1c700614c11f17320b08f" }
+          - { version: "v7.3", digest: "sha256:b2c58b67e8a63d34dab649cd19316c56cf024fa5a76cb224a0fc258b239a14c8" }
+          - { version: "v7.4", digest: "sha256:b3edc809a3ff2d247dc7a7d73929fa80eca08462c1ca77230a288126d3741bb5" }
+          - { version: "v7.5", digest: "sha256:d1c9a0f7af6f2ef7b080b604a1d6d9909238930bf6dd95bc60c5ef95a5003f7e" }
+          - { version: "v7", digest: "sha256:d1c9a0f7af6f2ef7b080b604a1d6d9909238930bf6dd95bc60c5ef95a5003f7e" }
+          - { version: "v8.0", digest: "sha256:f88940c7c713a6fd492be528953b83320deba91dfd86f3a499dd101223e043d5" }
+          - { version: "v8.1", digest: "sha256:483b7f294845c9e32eeb84ad2cda20ff90e996bcb6fa3107cba35ef36e578fb6" }
+          - { version: "v8.2", digest: "sha256:fa496261a406e64ecc03360466e80522a1fa3315f67a1b29a2ad05620af2efe7" }
+          - { version: "v8.3", digest: "sha256:4005799e87ce26d0b53bbdbdacfba7fa9262717b4aaac2ed7829c754175a5425" }
+          - { version: "v8.4", digest: "sha256:a107953e86227abd2fee4eff85c674337a0c08f704b14d7fe5c707f3ee4fd19e" }
+          - { version: "v8.5", digest: "sha256:fb92425531a7dc40194668315082bb79c217417de6074127793a7e84c1d60fe8" }
+          - { version: "v8.6", digest: "sha256:b8eb551cc0aa61666357aab0078bba15fec557c81ba83284c2c9bfc217d6a529" }
+          - { version: "v8", digest: "sha256:b8eb551cc0aa61666357aab0078bba15fec557c81ba83284c2c9bfc217d6a529" }
+          - { version: "v9.0", digest: "sha256:d5c9f87e643854bec4d0c15f6cbeec75510a449a7ec46f1e223eded858add480" }
+          - { version: "v9", digest: "sha256:e21d932b36ceca1f3cfadb021f207016659bc8f7a59cd1b0d6ecf7ecd7067383" }
+          - { version: "latest", digest: "sha256:896c0ab82d33300694dae82982fd7094497afcbea0be92cadc1e94bfead731d3" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -88,7 +89,7 @@ jobs:
         with:
           timeout_minutes: 10
           max_attempts: 3
-          command: docker pull jacobalberty/unifi:${{ matrix.unifi_version }}
+          command: docker pull "jacobalberty/unifi:$UNIFI_VERSION"
 
       # The acceptance tests sometimes timeout for some unknown reason.
       - name: TF acceptance tests
@@ -96,5 +97,5 @@ jobs:
         with:
           timeout_minutes: 20
           max_attempts: 3
-          command: make testacc TEST_TIMEOUT=1h UNIFI_STDOUT=true UNIFI_VERSION=${{ matrix.unifi_version }}
+          command: make testacc TEST_TIMEOUT=1h UNIFI_STDOUT=true
           retry_on: "timeout"

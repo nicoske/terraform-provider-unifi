@@ -1,7 +1,7 @@
 ---
 services:
   unifi:
-    image: "jacobalberty/unifi:${UNIFI_VERSION:-latest}"
+    image: "jacobalberty/unifi:${UNIFI_VERSION:-latest@sha256:896c0ab82d33300694dae82982fd7094497afcbea0be92cadc1e94bfead731d3}"
     init: true
     restart: "always"
     environment:

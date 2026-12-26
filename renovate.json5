@@ -19,6 +19,18 @@
     labels: ["dependencies", "security"],
   },
   postUpdateOptions: ["gomodTidy", "gomodUpdateImportPaths"],
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: [".github/workflows/acctest.yml", "docker-compose.yaml"],
+      matchStrings: [
+        'version: "(?<currentValue>[^"]+)", digest: "(?<currentDigest>sha256:[a-f0-9]{64})"',
+        "UNIFI_VERSION:-(?<currentValue>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      depNameTemplate: "jacobalberty/unifi",
+      datasourceTemplate: "docker",
+    },
+  ],
   packageRules: [
     {
       matchManagers: ["gomod"],
@@ -50,6 +62,17 @@
       matchDepTypes: ["golang"],
       matchUpdateTypes: ["major", "minor"],
       dependencyDashboardApproval: true,
+    },
+    {
+      matchPackageNames: ["jacobalberty/unifi"],
+      groupName: "unifi controllers",
+      semanticCommitType: "ci",
+    },
+    {
+      // versions listed by hand
+      matchPackageNames: ["jacobalberty/unifi"],
+      matchUpdateTypes: ["major", "minor", "patch"],
+      enabled: false,
     },
     {
       // later tags come from upstream, without our fixes
