@@ -161,6 +161,7 @@ func resourceFirewallGroupRead(ctx context.Context, d *schema.ResourceData, meta
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceFirewallGroupSetResourceData(resp, d, site)
 }
 

@@ -394,6 +394,7 @@ func resourceUserRead(ctx context.Context, d *schema.ResourceData, meta interfac
 
 	resp.IP = macResp.IP
 
+	base.RefreshID(d, resp.ID)
 	return resourceUserSetResourceData(resp, d, site)
 }
 

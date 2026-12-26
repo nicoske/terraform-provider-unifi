@@ -627,6 +627,7 @@ func resourceDeviceRead(ctx context.Context, d *schema.ResourceData, meta interf
 		return diag.FromErr(err)
 	}
 
+	base.RefreshID(d, resp.ID)
 	return resourceDeviceSetResourceData(resp, d, site)
 }
 
