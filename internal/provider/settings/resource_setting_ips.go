@@ -176,11 +176,6 @@ func (d *ipsModel) AsUnifiModel(ctx context.Context) (interface{}, diag.Diagnost
 		EnabledCategories:        []string{},
 		EnabledNetworks:          []string{},
 		Honeypot:                 []unifi.SettingIpsHoneypot{},
-		// Initialize suppression with empty arrays
-		Suppression: unifi.SettingIpsSuppression{
-			Alerts:    []unifi.SettingIpsAlerts{},
-			Whitelist: []unifi.SettingIpsWhitelist{},
-		},
 	}
 
 	if model.AdvancedFilteringPreference == "" {
@@ -938,11 +933,11 @@ func NewIpsResource() resource.Resource {
 		"unifi_setting_ips",
 		func() *ipsModel { return &ipsModel{} },
 		func(ctx context.Context, client *base.Client, site string) (interface{}, error) {
-			return client.GetSettingIps(ctx, site)
+			return getSettingIps(ctx, client, site)
 		},
 		func(ctx context.Context, client *base.Client, site string, body interface{}) (interface{}, error) {
 			b, _ := body.(*unifi.SettingIps)
-			return client.UpdateSettingIps(ctx, site, b)
+			return updateSettingIps(ctx, client, site, b)
 		},
 	)
 	return r
