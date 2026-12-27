@@ -833,6 +833,12 @@ func ResourceNetwork() *schema.Resource {
 	}
 }
 
+// requiresWANLoadBalanceType reports whether the controller refuses a WAN
+// network without wan_load_balance_type.
+func requiresWANLoadBalanceType(c *base.Client) bool {
+	return c.Version != nil && c.Version.GreaterThanOrEqual(base.AsVersion("11.0.0"))
+}
+
 func resourceNetworkCreate(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	c, ok := meta.(*base.Client)
 	if !ok {
@@ -860,6 +866,9 @@ func resourceNetworkCreate(ctx context.Context, d *schema.ResourceData, meta int
 	req, err := resourceNetworkGetResourceData(d)
 	if err != nil {
 		return diag.FromErr(err)
+	}
+	if req.Purpose == "wan" && requiresWANLoadBalanceType(c) {
+		req.WANLoadBalanceType = "failover-only"
 	}
 
 	site, _ := d.Get("site").(string)
