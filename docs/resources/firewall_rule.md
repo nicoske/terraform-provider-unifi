@@ -6,6 +6,7 @@ description: |-
   The unifi_firewall_rule resource manages firewall rules.
   This resource allows you to create and manage firewall rules that control traffic flow between different network segments (WAN, LAN, Guest) for both IPv4 and IPv6 traffic. Rules can be configured to allow, drop, or reject traffic based on various criteria including protocols, ports, and IP addresses.
   Rules are processed in order based on their rule_index, with lower numbers being processed first. Custom rules should use indices between 2000-2999 or 4000-4999 to avoid conflicts with system rules.
+  Sites created on UniFi Network 11 use the zone-based firewall and do not store these rules: use unifi_firewall_zone_policy there.
 ---
 
 # unifi_firewall_rule (Resource)
@@ -15,6 +16,8 @@ The `unifi_firewall_rule` resource manages firewall rules.
 This resource allows you to create and manage firewall rules that control traffic flow between different network segments (WAN, LAN, Guest) for both IPv4 and IPv6 traffic. Rules can be configured to allow, drop, or reject traffic based on various criteria including protocols, ports, and IP addresses.
 
 Rules are processed in order based on their `rule_index`, with lower numbers being processed first. Custom rules should use indices between 2000-2999 or 4000-4999 to avoid conflicts with system rules.
+
+Sites created on UniFi Network 11 use the zone-based firewall and do not store these rules: use `unifi_firewall_zone_policy` there.
 
 ## Example Usage
 

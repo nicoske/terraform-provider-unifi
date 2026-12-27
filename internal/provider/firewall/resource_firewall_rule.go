@@ -29,7 +29,8 @@ func ResourceFirewallRule() *schema.Resource {
 			"for both IPv4 and IPv6 traffic. Rules can be configured to allow, drop, or reject traffic based on various criteria including protocols, " +
 			"ports, and IP addresses.\n\n" +
 			"Rules are processed in order based on their `rule_index`, with lower numbers being processed first. Custom rules should use indices between " +
-			"2000-2999 or 4000-4999 to avoid conflicts with system rules.",
+			"2000-2999 or 4000-4999 to avoid conflicts with system rules.\n\n" +
+			"Sites created on UniFi Network 11 use the zone-based firewall and do not store these rules: use `unifi_firewall_zone_policy` there.",
 
 		CreateContext: resourceFirewallRuleCreate,
 		ReadContext:   resourceFirewallRuleRead,
@@ -305,6 +306,11 @@ func resourceFirewallRuleCreate(ctx context.Context, d *schema.ResourceData, met
 		}
 
 		return diag.FromErr(err)
+	}
+
+	// With the zone-based firewall, the controller answers "ok" without storing the rule.
+	if resp.ID == "" {
+		return diag.Errorf("the controller accepted the firewall rule but did not store it on site %q: a site with the zone-based firewall needs unifi_firewall_zone_policy instead", site)
 	}
 
 	d.SetId(resp.ID)
