@@ -30,6 +30,8 @@ var (
 
 	// https://community.ui.com/releases/UniFi-Network-Controller-6-1-61/62f1ad38-1ac5-430c-94b0-becbb8f71d7d
 	ControllerVersionWPA3 = AsVersion("6.1.61")
+
+	ControllerVersionTimeoutReset = AsVersion("10.5.0")
 )
 
 func (c *Client) SupportsAPIKeyAuthentication() bool {
@@ -53,6 +55,12 @@ func (c *Client) SupportsPPPoECredentialFlags() bool {
 		return true
 	}
 	return c.Version.GreaterThanOrEqual(ControllerV8)
+}
+
+// ResetsAutomaticTimeouts reports whether the controller overwrites the usg
+// connection timeouts while timeout_setting_preference is "auto".
+func (c *Client) ResetsAutomaticTimeouts() bool {
+	return c.Version.GreaterThanOrEqual(ControllerVersionTimeoutReset)
 }
 
 func CheckMinimumControllerVersion(versionString string) error {
