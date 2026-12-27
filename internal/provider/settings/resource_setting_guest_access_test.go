@@ -6,10 +6,16 @@ import (
 
 	"github.com/filipowm/go-unifi/unifi"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/filipowm/terraform-provider-unifi/internal/provider/base"
 )
 
 func guestAccessWithPortal(t *testing.T, pc portalCustomizationModel) *unifi.SettingGuestAccess {
@@ -118,6 +124,45 @@ func TestGuestAccessModel_Merge_BgImageFileIDFollowsFlag(t *testing.T) {
 				PortalCustomizedBgImageEnabled:  c.enabled,
 			})
 			assert.Equal(t, c.want, got.BgImageFileID.ValueString())
+		})
+	}
+}
+
+func TestGuestAccessModifyPlan_RemovedSettings(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	schemaResp := &resource.SchemaResponse{}
+	(&guestAccessResource{}).Schema(ctx, resource.SchemaRequest{}, schemaResp)
+	s := schemaResp.Schema
+
+	tests := map[string]struct {
+		version   string
+		attribute string
+		value     string
+		wantErr   string
+	}{
+		"template_engine before its removal": {version: "10.1.89", attribute: "template_engine", value: "angular"},
+		"template_engine after its removal":  {version: "10.3.58", attribute: "template_engine", value: "angular", wantErr: "template_engine is not supported"},
+		"facebook_wifi before its removal":   {version: "10.3.58", attribute: "auth", value: "facebook_wifi"},
+		"facebook_wifi after its removal":    {version: "10.4.57", attribute: "auth", value: "facebook_wifi", wantErr: "auth \"facebook_wifi\" is not supported"},
+		"another auth":                       {version: "11.1.65", attribute: "auth", value: "hotspot"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := &guestAccessResource{GenericResource: &base.GenericResource[*guestAccessModel]{}}
+			r.SetVersionValidator(base.NewControllerVersionValidator(&base.Client{Version: base.AsVersion(tt.version)}))
+			st := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}
+			require.False(t, st.SetAttribute(ctx, path.Root(tt.attribute), tt.value).HasError())
+
+			resp := &resource.ModifyPlanResponse{}
+			r.ModifyPlan(ctx, resource.ModifyPlanRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
+			if tt.wantErr == "" {
+				require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+				return
+			}
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tt.wantErr)
 		})
 	}
 }

@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -24,7 +25,6 @@ func TestAccSettingGuestAccess_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "portal_enabled", "true"),
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "portal_use_hostname", "true"),
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "portal_hostname", "guest.example.com"),
-					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "template_engine", "angular"),
 
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "expire", "60"),
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "expire_number", "1"),
@@ -39,7 +39,6 @@ func TestAccSettingGuestAccess_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "auth", "hotspot"),
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "portal_enabled", "false"),
-					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "template_engine", "jsp"),
 
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "expire", "1440"),
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "expire_number", "1"),
@@ -47,6 +46,41 @@ func TestAccSettingGuestAccess_basic(t *testing.T) {
 
 					resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "ec_enabled", "false"),
 				),
+			},
+		},
+	})
+}
+
+func TestAccSettingGuestAccess_templateEngine(t *testing.T) {
+	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: "< 10.3",
+		Lock:              settingGuestAccessLock,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSettingGuestAccessConfigTemplateEngine("angular"),
+				Check:  resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "template_engine", "angular"),
+			},
+			pt.ImportStepWithSite("unifi_setting_guest_access.test"),
+			{
+				Config: testAccSettingGuestAccessConfigTemplateEngine("jsp"),
+				Check:  resource.TestCheckResourceAttr("unifi_setting_guest_access.test", "template_engine", "jsp"),
+			},
+		},
+	})
+}
+
+func TestAccSettingGuestAccess_removedSettings(t *testing.T) {
+	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: ">= 10.4",
+		Lock:              settingGuestAccessLock,
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccSettingGuestAccessConfigTemplateEngine("angular"),
+				ExpectError: regexp.MustCompile("template_engine is not supported"),
+			},
+			{
+				Config:      testAccSettingGuestAccessConfigFacebookWifi("gateway-id", "gateway-name", "gateway-secret", true),
+				ExpectError: regexp.MustCompile(`auth "facebook_wifi" is not supported`),
 			},
 		},
 	})
@@ -609,7 +643,8 @@ func TestAccSettingGuestAccess_wechat(t *testing.T) {
 
 func TestAccSettingGuestAccess_facebookWifi(t *testing.T) {
 	AcceptanceTest(t, AcceptanceTestCase{
-		Lock: settingGuestAccessLock,
+		VersionConstraint: "< 10.4",
+		Lock:              settingGuestAccessLock,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccSettingGuestAccessConfigFacebookWifi("gateway-id", "gateway-name", "gateway-secret", true),
@@ -775,6 +810,15 @@ func TestAccSettingGuestAccess_portalCustomization(t *testing.T) {
 	})
 }
 
+func testAccSettingGuestAccessConfigTemplateEngine(engine string) string {
+	return fmt.Sprintf(`
+resource "unifi_setting_guest_access" "test" {
+  auth            = "none"
+  template_engine = %q
+}
+`, engine)
+}
+
 func testAccSettingGuestAccessConfigBasic() string {
 	return `
 resource "unifi_setting_guest_access" "test" {
@@ -782,7 +826,6 @@ resource "unifi_setting_guest_access" "test" {
   portal_enabled = true
   portal_use_hostname = true
   portal_hostname    = "guest.example.com"
-  template_engine = "angular"
   expire        = 60
   expire_number = 1
   expire_unit   = 60
@@ -796,7 +839,6 @@ func testAccSettingGuestAccessConfigBasicUpdated() string {
 resource "unifi_setting_guest_access" "test" {
   auth           = "hotspot"
   portal_enabled = false
-  template_engine = "jsp"
   expire        = 1440
   expire_number = 1
   expire_unit   = 1440

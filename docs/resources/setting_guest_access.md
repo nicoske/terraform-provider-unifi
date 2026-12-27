@@ -121,7 +121,7 @@ resource "unifi_setting_guest_access" "guest_portal" {
 - `auth` (String) Authentication method for guest access. Valid values are:
 * `none` - No authentication required
 * `hotspot` - Password authentication
-* `facebook_wifi` - Facebook auth entication
+* `facebook_wifi` - Facebook Wi-Fi authentication, up to controller version 10.3
 * `custom` - Custom authentication
 
 For password authentication, set `auth` to `hotspot` and `password_enabled` to `true`.
@@ -163,7 +163,7 @@ For payment authentication, set `auth` to `hotspot` and `payment_enabled` to `tr
 - `restricted_subnet` (String) Subnet for restricted guest access.
 - `site` (String) The name of the UniFi site where this resource should be applied. If not specified, the default site will be used.
 - `stripe` (Attributes) Stripe payment settings. (see [below for nested schema](#nestedatt--stripe))
-- `template_engine` (String) Template engine for the portal. Valid values are: `jsp`, `angular`.
+- `template_engine` (String) Template engine for the portal. Valid values are: `jsp`, `angular`. Not available on controller version 10.3 and later.
 - `voucher_customized` (Boolean) Whether vouchers are customized.
 - `voucher_enabled` (Boolean) Enable voucher-based authentication for guest access.
 - `wechat` (Attributes) WeChat authentication settings. (see [below for nested schema](#nestedatt--wechat))

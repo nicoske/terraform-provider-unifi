@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/filipowm/go-unifi/unifi"
@@ -898,7 +899,13 @@ type guestAccessResource struct {
 	*base.GenericResource[*guestAccessModel]
 }
 
-func (g *guestAccessResource) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+const (
+	// First versions seen without each setting: 10.3.58 and 10.4.57.
+	templateEngineMaxVersion = "10.3.0"
+	facebookWifiMaxVersion   = "10.4.0"
+)
+
+func (g *guestAccessResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("bg_type"), req.Config)...)
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("box_radius"), req.Config)...)
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("button_text"), req.Config)...)
@@ -906,6 +913,21 @@ func (g *guestAccessResource) ModifyPlan(_ context.Context, req resource.ModifyP
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("authentication_text"), req.Config)...)
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("logo_size"), req.Config)...)
 	resp.Diagnostics.Append(g.RequireMinVersionForPath("7.4", path.Root("portal_customization").AtName("logo_position"), req.Config)...)
+	resp.Diagnostics.Append(g.RequireMaxVersionForPath(templateEngineMaxVersion, path.Root("template_engine"), req.Config)...)
+	resp.Diagnostics.Append(g.RequireMaxVersionForPath(facebookWifiMaxVersion, path.Root("facebook_wifi"), req.Config)...)
+	resp.Diagnostics.Append(g.checkFacebookWifiAuth(ctx, req.Config)...)
+}
+
+func (g *guestAccessResource) checkFacebookWifiAuth(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
+	var auth types.String
+	diags := config.GetAttribute(ctx, path.Root("auth"), &auth)
+	if diags.HasError() || auth.ValueString() != "facebook_wifi" {
+		return diags
+	}
+	for _, d := range g.RequireMaxVersion(facebookWifiMaxVersion) {
+		diags.AddAttributeError(path.Root("auth"), d.Summary(), "auth \"facebook_wifi\" is not supported. "+d.Detail())
+	}
+	return diags
 }
 
 func requiredTogetherIfStringVal(condition, value string, attrs ...string) validators.RequiredTogetherIfValidator {
@@ -961,7 +983,7 @@ func (g *guestAccessResource) Schema(_ context.Context, _ resource.SchemaRequest
 				MarkdownDescription: "Authentication method for guest access. Valid values are:\n" +
 					"* `none` - No authentication required\n" +
 					"* `hotspot` - Password authentication\n" +
-					"* `facebook_wifi` - Facebook auth entication\n" +
+					"* `facebook_wifi` - Facebook Wi-Fi authentication, up to controller version 10.3\n" +
 					"* `custom` - Custom authentication\n\n" +
 					"For password authentication, set `auth` to `hotspot` and `password_enabled` to `true`.\n" +
 					"For voucher authentication, set `auth` to `hotspot` and `voucher_enabled` to `true`.\n" +
@@ -1556,7 +1578,7 @@ func (g *guestAccessResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"template_engine": schema.StringAttribute{
-				MarkdownDescription: "Template engine for the portal. Valid values are: `jsp`, `angular`.",
+				MarkdownDescription: "Template engine for the portal. Valid values are: `jsp`, `angular`. Not available on controller version 10.3 and later.",
 				Optional:            true,
 				Computed:            true,
 				Validators: []validator.String{
