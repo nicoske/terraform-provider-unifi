@@ -559,8 +559,18 @@ func resourceDeviceUpdate(ctx context.Context, d *schema.ResourceData, meta inte
 		return nil
 	}
 
+	if len(currentOverrides) > 0 && len(mergedOverrides) == 0 {
+		if resp, err = clearPortOverrides(ctx, c, site, req, resp); err != nil {
+			return diag.FromErr(fmt.Errorf("unable to clear port overrides: %w", err))
+		}
+	}
+
 	_, err = waitForDeviceState(ctx, d, meta, unifi.DeviceStateConnected, []unifi.DeviceState{unifi.DeviceStateAdopting, unifi.DeviceStateProvisioning, unifi.DeviceStateUpgrading}, 2*time.Minute)
 	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	if err := hideDefaultPortOverrides(ctx, c, site, resp, d); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -624,6 +634,10 @@ func resourceDeviceRead(ctx context.Context, d *schema.ResourceData, meta interf
 		return nil
 	}
 	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	if err := hideDefaultPortOverrides(ctx, c, site, resp, d); err != nil {
 		return diag.FromErr(err)
 	}
 
