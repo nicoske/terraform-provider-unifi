@@ -751,6 +751,36 @@ func TestAccNetwork_mdns(t *testing.T) {
 	})
 }
 
+func TestAccNetwork_mdnsPerNetwork(t *testing.T) {
+	name := acctest.RandomWithPrefix("tfacc")
+	subnet1, vlan1 := pt.GetTestVLAN(t)
+	subnet2, vlan2 := pt.GetTestVLAN(t)
+	subnet3, vlan3 := pt.GetTestVLAN(t)
+	config := func(first, second, third bool) string {
+		return testAccSiteForMDNS +
+			testAccNetworkConfigSiteMDNS("first", name+"-1", subnet1, vlan1, first) +
+			testAccNetworkConfigSiteMDNS("second", name+"-2", subnet2, vlan2, second) +
+			testAccNetworkConfigSiteMDNS("third", name+"-3", subnet3, vlan3, third)
+	}
+	check := func(first, second, third string) resource.TestCheckFunc {
+		return resource.ComposeTestCheckFunc(
+			resource.TestCheckResourceAttr("unifi_network.first", "multicast_dns", first),
+			resource.TestCheckResourceAttr("unifi_network.second", "multicast_dns", second),
+			resource.TestCheckResourceAttr("unifi_network.third", "multicast_dns", third),
+		)
+	}
+
+	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: "> 8.0",
+		Steps: []resource.TestStep{
+			{Config: config(true, false, false), Check: check("true", "false", "false")},
+			{Config: config(false, false, true), Check: check("false", "false", "true")},
+			{Config: config(false, false, false), Check: check("false", "false", "false")},
+			{Config: config(true, true, true), Check: check("true", "true", "true")},
+		},
+	})
+}
+
 // TODO: ipv6 prefix delegation test
 
 func quoteStrings(src []string) []string {
@@ -1140,6 +1170,26 @@ resource "unifi_network" "test" {
 	multicast_dns = %[4]t
 }
 `, name, subnet, vlan, mdns)
+}
+
+const testAccSiteForMDNS = `
+resource "unifi_site" "test" {
+	description = "tfacc-mdns"
+}
+`
+
+func testAccNetworkConfigSiteMDNS(resourceName, name string, subnet *net.IPNet, vlan int, mdns bool) string {
+	return fmt.Sprintf(`
+resource "unifi_network" "%[1]s" {
+	site    = unifi_site.test.name
+	name    = "%[2]s"
+	purpose = "corporate"
+	subnet  = "%[3]s"
+	vlan_id = %[4]d
+
+	multicast_dns = %[5]t
+}
+`, resourceName, name, subnet, vlan, mdns)
 }
 
 // TestAccNetwork_defaultGateway exercises the DHCP default-gateway override (issue

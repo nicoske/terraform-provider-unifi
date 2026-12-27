@@ -273,6 +273,8 @@ This attribute is `Optional` + `Computed`: when omitted from configuration it in
 * Allows device discovery (e.g., printers, Chromecasts)
 * Supports zero-configuration networking
 * Available on Controller version 7 and later
+* Controllers that manage it for the whole site are switched to a custom list of networks when needed
+* Keeps the controller's value when omitted
 - `network_group` (String) The network group for this network. Default is 'LAN'. For WAN networks, use 'WAN' or 'WAN2'. Network groups help organize and apply policies to multiple networks. Defaults to `LAN`.
 - `network_isolation_enabled` (Boolean) Isolates this network from other local networks/VLANs on the site. When enabled:
 * Hosts on this network cannot route to or from other local networks on the site

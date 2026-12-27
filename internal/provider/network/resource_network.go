@@ -594,9 +594,12 @@ func ResourceNetwork() *schema.Resource {
 				Description: "Enables Multicast DNS (mDNS/Bonjour/Avahi) on the network. When enabled:\n" +
 					"* Allows device discovery (e.g., printers, Chromecasts)\n" +
 					"* Supports zero-configuration networking\n" +
-					"* Available on Controller version 7 and later",
+					"* Available on Controller version 7 and later\n" +
+					"* Controllers that manage it for the whole site are switched to a custom list of networks when needed\n" +
+					"* Keeps the controller's value when omitted",
 				Type:     schema.TypeBool,
 				Optional: true,
+				Computed: true,
 			},
 			"wan_ip": {
 				Description: "The static IPv4 address for WAN interface.\n" +
@@ -864,13 +867,16 @@ func resourceNetworkCreate(ctx context.Context, d *schema.ResourceData, meta int
 		site = c.Site
 	}
 
-	resp, err := c.CreateNetwork(ctx, site, req)
+	resp, err := createNetwork(ctx, c, site, req)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	d.SetId(resp.ID)
 
+	if err := applyMulticastDNS(ctx, c, site, d.GetRawConfig(), resp); err != nil {
+		return diag.FromErr(err)
+	}
 	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
 	return resourceNetworkSetResourceData(resp, d, site)
 }
@@ -1542,6 +1548,9 @@ func resourceNetworkUpdate(ctx context.Context, d *schema.ResourceData, meta int
 		return nil
 	}
 
+	if err := applyMulticastDNS(ctx, c, site, d.GetRawConfig(), resp); err != nil {
+		return diag.FromErr(err)
+	}
 	inferPPPoECredentialFlags(resp, c.SupportsPPPoECredentialFlags())
 	return resourceNetworkSetResourceData(resp, d, site)
 }
