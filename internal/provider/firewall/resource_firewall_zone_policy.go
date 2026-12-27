@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/filipowm/go-unifi/unifi"
-	"github.com/filipowm/go-unifi/unifi/features"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int32validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -652,7 +651,7 @@ func (r *firewallZonePolicyResource) ModifyPlan(ctx context.Context, req resourc
 		resp.Diagnostics.Append(diags...)
 		return
 	}
-	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, features.ZoneBasedFirewall, features.ZoneBasedFirewallMigration)...)
+	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, zoneFirewallFeatures(r.GetClient())...)...)
 }
 
 // NewFirewallZonePolicyResource creates a new instance of the firewall zone policy resource.

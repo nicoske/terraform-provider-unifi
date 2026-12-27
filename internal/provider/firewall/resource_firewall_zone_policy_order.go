@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/filipowm/go-unifi/unifi"
-	"github.com/filipowm/go-unifi/unifi/features"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -330,7 +329,7 @@ func (r *firewallZonePolicyOrderResource) ModifyPlan(ctx context.Context, req re
 		resp.Diagnostics.Append(diags...)
 		return
 	}
-	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, features.ZoneBasedFirewall, features.ZoneBasedFirewallMigration)...)
+	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, zoneFirewallFeatures(r.GetClient())...)...)
 }
 
 // applyReorder builds the reorder payload from the model, calls the controller,
