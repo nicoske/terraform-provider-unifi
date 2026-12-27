@@ -5,7 +5,14 @@ All notable changes to this project are documented in this file. Entries are der
 internal and maintenance changes are not listed.
 ## [v1.3.1](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.3.1) (2026-12-26)
 
-_No consumer-facing changes._
+### 🔧 Bug Fixes
+
+* fix(user): read clients with a device type override on UniFi Network 11
+* fix(apgroup): read an AP group on controllers that refuse single-group requests
+
+### 🔒 Security
+
+* build(deps): update dependencies with known vulnerabilities
 
 ## [v1.3.0](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.3.0) (2026-12-23)
 
