@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/filipowm/go-unifi/unifi/features"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
 	ut "github.com/filipowm/terraform-provider-unifi/internal/provider/types"
@@ -80,7 +79,7 @@ func (r *firewallZoneResource) ModifyPlan(ctx context.Context, req resource.Modi
 		resp.Diagnostics.Append(diags...)
 		return
 	}
-	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, features.ZoneBasedFirewall, features.ZoneBasedFirewallMigration)...)
+	resp.Diagnostics.Append(r.RequireFeaturesEnabled(ctx, site, zoneFirewallFeatures(r.GetClient())...)...)
 }
 
 // NewFirewallZoneResource creates a new instance of the firewall zone resource.
