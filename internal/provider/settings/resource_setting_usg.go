@@ -1022,7 +1022,8 @@ func (r *usgResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 					"  * `auto` - The gateway will automatically determine appropriate timeout values based on system defaults\n" +
 					"  * `manual` - Use the manually specified timeout values for various connection types\n\n" +
 					"When set to `manual`, you should specify values for the various timeout settings like `tcp_timeouts`, " +
-					"`udp_stream_timeout`, `udp_other_timeout`, `icmp_timeout`, and `other_timeout`. Requires controller version 7.0 or later.",
+					"`udp_stream_timeout`, `udp_other_timeout`, `icmp_timeout`, and `other_timeout`. Requires controller version 7.0 or later.\n\n" +
+					"Controller version 10.5 or later only keeps custom timeouts with `manual`, which is the default there when a custom timeout is set.",
 				Optional: true,
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
@@ -1249,4 +1250,7 @@ func (r *usgResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	resp.Diagnostics.Append(r.RequireMinVersionForPath("7.0", path.Root("other_timeout"), req.Config)...)
 	resp.Diagnostics.Append(r.RequireMinVersionForPath("8.5", path.Root("dns_verification"), req.Config)...)
 	resp.Diagnostics.Append(r.RequireMinVersionForPath("9.0", path.Root("unbind_wan_monitors"), req.Config)...)
+	if r.GetClient() != nil && r.GetClient().ResetsAutomaticTimeouts() {
+		resp.Diagnostics.Append(planTimeouts(ctx, req.Config, req.State, &resp.Plan)...)
+	}
 }

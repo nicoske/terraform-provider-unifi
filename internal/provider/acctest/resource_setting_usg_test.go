@@ -525,13 +525,23 @@ func TestAccSettingUsg_unbindWanMonitor(t *testing.T) {
 	})
 }
 
+// Custom timeouts need "manual" from 10.5: the controller resets them with "auto".
 func TestAccSettingUsg_comprehensive(t *testing.T) {
+	testAccSettingUsgComprehensive(t, ">= 7, < 10.5", "auto")
+}
+
+func TestAccSettingUsg_comprehensiveManualTimeouts(t *testing.T) {
+	testAccSettingUsgComprehensive(t, ">= 7", "manual")
+}
+
+func testAccSettingUsgComprehensive(t *testing.T, versionConstraint, timeoutPreference string) {
+	t.Helper()
 	AcceptanceTest(t, AcceptanceTestCase{
-		VersionConstraint: ">= 7",
+		VersionConstraint: versionConstraint,
 		Lock:              &settingUsgLock,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccSettingUsgSite() + testAccSettingUsgConfigComprehensive(),
+				Config: testAccSettingUsgSite() + testAccSettingUsgConfigComprehensive(timeoutPreference),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet("unifi_site.test", "id"),
 					// ARP Cache
@@ -555,6 +565,33 @@ func TestAccSettingUsg_comprehensive(t *testing.T) {
 				),
 			},
 			pt.ImportStepWithSite("unifi_setting_usg.test"),
+		},
+	})
+}
+
+func TestAccSettingUsg_customTimeoutsWithoutPreference(t *testing.T) {
+	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: ">= 10.5",
+		Lock:              &settingUsgLock,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSettingUsgSite() + testAccSettingUsgConfigUDP(),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("unifi_setting_usg.test", "timeout_setting_preference", "manual"),
+					resource.TestCheckResourceAttr("unifi_setting_usg.test", "udp_stream_timeout", "120"),
+				),
+			},
+			{
+				Config: testAccSettingUsgSite() + testAccSettingUsgConfigAutomaticTimeouts(""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("unifi_setting_usg.test", "timeout_setting_preference", "auto"),
+					resource.TestCheckResourceAttr("unifi_setting_usg.test", "udp_stream_timeout", "180"),
+				),
+			},
+			{
+				Config:      testAccSettingUsgSite() + testAccSettingUsgConfigAutomaticTimeouts("udp_stream_timeout = 120"),
+				ExpectError: regexp.MustCompile("Timeout ignored by the controller"),
+			},
 		},
 	})
 }
@@ -860,8 +897,18 @@ resource "unifi_setting_usg" "test" {
 `
 }
 
-func testAccSettingUsgConfigComprehensive() string {
-	return `
+func testAccSettingUsgConfigAutomaticTimeouts(extra string) string {
+	return fmt.Sprintf(`
+resource "unifi_setting_usg" "test" {
+  site = unifi_site.test.name
+  timeout_setting_preference = "auto"
+  %s
+}
+`, extra)
+}
+
+func testAccSettingUsgConfigComprehensive(timeoutPreference string) string {
+	return fmt.Sprintf(`
 resource "unifi_setting_usg" "test" {
   site = unifi_site.test.name
   // ARP Cache Configuration
@@ -902,7 +949,7 @@ resource "unifi_setting_usg" "test" {
 
   // Timeout Settings
   other_timeout = 600
-  timeout_setting_preference = "auto"
+  timeout_setting_preference = %q
 
   // TCP Settings
   tcp_timeouts = {
@@ -938,7 +985,7 @@ resource "unifi_setting_usg" "test" {
     secure_mode = true
   }
 }
-`
+`, timeoutPreference)
 }
 
 func testAccSettingUsgConfigArpCacheUpdated() string {
