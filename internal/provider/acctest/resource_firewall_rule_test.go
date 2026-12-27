@@ -11,10 +11,26 @@ import (
 	pt "github.com/filipowm/terraform-provider-unifi/internal/provider/testing"
 )
 
+// Sites created on Network 11 have the zone-based firewall.
+const legacyFirewallVersions = "< 11"
+
+func TestAccFirewallRule_zoneBasedFirewall(t *testing.T) {
+	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: ">= 11",
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccFirewallRuleConfig(acctest.RandomWithPrefix("tfacc"), true),
+				ExpectError: regexp.MustCompile(`did\s+not\s+store`),
+			},
+		},
+	})
+}
+
 func TestAccFirewallRule_basic(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		// TODO: CheckDestroy: ,
 		Steps: []resource.TestStep{
 			{
@@ -40,6 +56,7 @@ func TestAccFirewallRule_port(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccFirewallRuleConfigWithPort(name),
@@ -57,6 +74,7 @@ func TestAccFirewallRule_icmp(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccFirewallRuleConfigWithICMP(name),
@@ -98,6 +116,7 @@ func TestAccFirewallRule_address_and_port_group(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		// TODO: CheckDestroy: ,
 		Steps: []resource.TestStep{
 			{
@@ -115,6 +134,7 @@ func TestAccFirewallRule_IPv6_basic(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		// TODO: CheckDestroy: ,
 		Steps: []resource.TestStep{
 			{
@@ -129,6 +149,7 @@ func TestAccFirewallRule_IPv6_dst_port(t *testing.T) {
 	name := acctest.RandomWithPrefix("tfacc")
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		VersionConstraint: legacyFirewallVersions,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccFirewallRuleConfigIPv6WithPort(name),
