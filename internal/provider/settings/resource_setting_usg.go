@@ -1213,11 +1213,11 @@ func NewUsgResource() resource.Resource {
 		"unifi_setting_usg",
 		func() *usgModel { return &usgModel{} },
 		func(ctx context.Context, client *base.Client, site string) (interface{}, error) {
-			return client.GetSettingUsg(ctx, site)
+			return getSettingUsg(ctx, client, site)
 		},
 		func(ctx context.Context, client *base.Client, site string, body interface{}) (interface{}, error) {
 			b, _ := body.(*unifi.SettingUsg)
-			return client.UpdateSettingUsg(ctx, site, b)
+			return updateSettingUsg(ctx, client, site, b)
 		},
 	)
 	return r
