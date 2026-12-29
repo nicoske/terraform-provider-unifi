@@ -1,0 +1,44 @@
+services:
+  unifi:
+    image: ghcr.io/nicoske/unifi-network-container:${UNIFI_VERSION:-network-11.1.65@sha256:cb4ce79745b8172e48aaa6ed1018e293bf1bd22a4f0756b801fc2056a1fe2ef2}
+    environment:
+      UNIFI_POSTGRESQL_HOST: postgres
+      UNIFI_POSTGRESQL_ADMIN_PASSWORD: unifi
+      UNIFI_MONGODB_URL: mongodb://mongo:27017
+      JAVA_OPTS: -Xmx1024M
+    ports:
+      - "${UNIFI_HTTP_PORT:-8080}:8080/tcp"
+      - "${UNIFI_HTTPS_PORT:-8443}:8443/tcp"
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+  demo:
+    image: python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+    command: ["sh", "/demo/demo"]
+    network_mode: service:unifi
+    volumes:
+      - ./demo:/demo/demo:ro
+      - ./switch.py:/demo/switch.py:ro
+    depends_on:
+      unifi: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 3s
+      retries: 40
+  postgres:
+    image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_USER: unifi_network_admin
+      POSTGRES_DB: unifi-network
+      POSTGRES_PASSWORD: unifi
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "unifi_network_admin", "-d", "unifi-network"]
+      interval: 3s
+      retries: 20
+  mongo:
+    image: mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908

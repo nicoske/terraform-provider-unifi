@@ -24,11 +24,33 @@
       customType: "regex",
       managerFilePatterns: [".github/workflows/acctest.yml", "docker-compose.yaml"],
       matchStrings: [
-        'version: "(?<currentValue>[^"]+)", digest: "(?<currentDigest>sha256:[a-f0-9]{64})"',
+        '- \\{ version: "(?<currentValue>[^"]+)", digest: "(?<currentDigest>sha256:[a-f0-9]{64})"',
         "UNIFI_VERSION:-(?<currentValue>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
       depNameTemplate: "jacobalberty/unifi",
       datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: [".github/workflows/acctest.yml", "scripts/linuxserver/compose.yaml"],
+      matchStrings: [
+        'linuxserver/compose.yaml", version: "(?<currentValue>[^"]+)", digest: "(?<currentDigest>sha256:[a-f0-9]{64})"',
+        "UNIFI_VERSION:-(?<currentValue>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      depNameTemplate: "lscr.io/linuxserver/unifi-network-application",
+      datasourceTemplate: "docker",
+      versioningTemplate: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: [".github/workflows/acctest.yml", "scripts/network11/compose.yaml"],
+      matchStrings: [
+        'network11/compose.yaml", version: "(?<currentValue>[^"]+)", digest: "(?<currentDigest>sha256:[a-f0-9]{64})"',
+        "UNIFI_VERSION:-(?<currentValue>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      depNameTemplate: "ghcr.io/nicoske/unifi-network-container",
+      datasourceTemplate: "docker",
+      versioningTemplate: "regex:^network-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
     },
   ],
   packageRules: [
@@ -64,7 +86,7 @@
       dependencyDashboardApproval: true,
     },
     {
-      matchPackageNames: ["jacobalberty/unifi"],
+      matchPackageNames: ["jacobalberty/unifi", "lscr.io/linuxserver/unifi-network-application", "ghcr.io/nicoske/unifi-network-container"],
       groupName: "unifi controllers",
       semanticCommitType: "ci",
     },
@@ -72,6 +94,11 @@
       // versions listed by hand
       matchPackageNames: ["jacobalberty/unifi"],
       matchUpdateTypes: ["major", "minor", "patch"],
+      enabled: false,
+    },
+    {
+      matchPackageNames: ["lscr.io/linuxserver/unifi-network-application"],
+      matchUpdateTypes: ["major", "minor"],
       enabled: false,
     },
     {

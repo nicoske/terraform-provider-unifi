@@ -42,6 +42,7 @@ jobs:
     env:
       UNIFI_ACCTEST_SCOPE: all
       UNIFI_VERSION: ${{ matrix.unifi.version }}@${{ matrix.unifi.digest }}
+      UNIFI_COMPOSE_FILE: ${{ matrix.unifi.compose || 'docker-compose.yaml' }}
     # Must exceed the total retry budget below (retry step: timeout_minutes 20 x
     # max_attempts 3 = 60m) so attempts 2-3 can actually run on a timeout. A
     # job-level timeout at/below a single attempt would kill the job during
@@ -71,6 +72,9 @@ jobs:
           - { version: "v9.0", digest: "sha256:d5c9f87e643854bec4d0c15f6cbeec75510a449a7ec46f1e223eded858add480" }
           - { version: "v9", digest: "sha256:e21d932b36ceca1f3cfadb021f207016659bc8f7a59cd1b0d6ecf7ecd7067383" }
           - { version: "latest", digest: "sha256:896c0ab82d33300694dae82982fd7094497afcbea0be92cadc1e94bfead731d3" }
+          - { compose: "scripts/linuxserver/compose.yaml", version: "10.3.58-ls131", digest: "sha256:f87c4d57285f3118a0bad24f696f5aa088859d332b5bf865cdb8e515a1c819ab" }
+          - { compose: "scripts/linuxserver/compose.yaml", version: "10.6.101-ls144", digest: "sha256:b6ce6968ee45705934f819157aebd1bb80af8ee3e7d6b3b06e010013553ab0e4" }
+          - { compose: "scripts/network11/compose.yaml", version: "network-11.1.65", digest: "sha256:cb4ce79745b8172e48aaa6ed1018e293bf1bd22a4f0756b801fc2056a1fe2ef2" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -89,7 +93,7 @@ jobs:
         with:
           timeout_minutes: 10
           max_attempts: 3
-          command: docker pull "jacobalberty/unifi:$UNIFI_VERSION"
+          command: docker compose -f "$UNIFI_COMPOSE_FILE" pull
 
       # The acceptance tests sometimes timeout for some unknown reason.
       - name: TF acceptance tests
