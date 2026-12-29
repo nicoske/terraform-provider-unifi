@@ -130,7 +130,7 @@ func findFileInProject(filename string) (string, error) {
 	// Walk up the directory tree until we find a file
 	for {
 		path := filepath.Join(wd, filename)
-		if _, err := os.Stat(path); err == nil {
+		if _, err := os.Stat(path); err == nil { //nolint:gosec // test-only path
 			return path, nil
 		}
 		if wd == "/" {
@@ -142,9 +142,13 @@ func findFileInProject(filename string) (string, error) {
 }
 
 func (te *TestEnvironment) startDockerController(ctx context.Context) error {
-	composeFile, err := findFileInProject("docker-compose.yaml")
+	composeName := os.Getenv("UNIFI_COMPOSE_FILE")
+	if composeName == "" {
+		composeName = "docker-compose.yaml"
+	}
+	composeFile, err := findFileInProject(composeName)
 	if err != nil {
-		return fmt.Errorf("failed to find docker-compose.yaml file: %w", err)
+		return fmt.Errorf("failed to find the compose file: %w", err)
 	}
 	dc, err := compose.NewDockerCompose(composeFile)
 	shutdown := func() { //nolint:contextcheck // teardown must use a fresh context; the request context may already be cancelled

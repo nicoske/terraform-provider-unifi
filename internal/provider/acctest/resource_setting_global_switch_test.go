@@ -62,6 +62,10 @@ func nonPoolSwitchMACs(t *testing.T, n int) []string {
 			if d.Model == "USPRPS" || d.Model == "USPRPSP" || d.Model == "USPPDUHD" || d.Model == "USPPDUP" {
 				continue
 			}
+			// Network 10.6 refuses every update of this simulated switch.
+			if d.Model == "USWF005" {
+				continue
+			}
 			macs = append(macs, d.MAC)
 			if len(macs) == n {
 				break

@@ -1,0 +1,7 @@
+#!/bin/bash
+cat >> /config/data/system.properties <<'PROPERTIES'
+is_simulation=true
+demo.num_uap=0
+demo.num_ugw=1
+demo.num_usw=20
+PROPERTIES

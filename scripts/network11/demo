@@ -1,0 +1,27 @@
+#!/bin/sh
+# Demo mode is gone in Network 11: create its admin account and emulate switches.
+set -eu
+pip -q install --root-user-action=ignore cryptography==46.0.3
+python - <<'PYTHON'
+import json, ssl, urllib.request
+
+context = ssl._create_unverified_context()
+for path, body in (
+    ("sitemgr", {"cmd": "add-default-admin", "name": "admin", "email": "admin@example.test", "x_password": "admin"}),
+    ("system", {"cmd": "set-installed"}),
+):
+    request = urllib.request.Request(
+        f"https://localhost:8443/api/cmd/{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    reply = json.load(urllib.request.urlopen(request, context=context))
+    assert reply["meta"]["rc"] == "ok", reply
+PYTHON
+switch() {
+  while :; do
+    python -u /demo/switch.py --kind switch --mac "02:4d:54:47:01:0$1" --ip "10.254.10.1$1" --model "$2" \
+      --url http://127.0.0.1:8080/inform --state "/tmp/$1.json" || true
+    sleep 3
+  done
+}
+switch 1 US8P150 & switch 2 US8P150 & switch 3 USL8LP & switch 4 USL8LP & switch 5 USL8LP &
+touch /tmp/ready
+wait
