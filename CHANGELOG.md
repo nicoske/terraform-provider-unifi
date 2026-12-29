@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file. Entries are derived from
 [GitHub Releases](https://github.com/nicoske/terraform-provider-unifi/releases) notes, generated from conventional commits;
 internal and maintenance changes are not listed.
+## [v1.3.3](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.3.3) (2026-12-29)
+
+### 🔧 Bug Fixes
+
+* fix(device): clear the last port overrides on Network 11
+* fix(device): wait for a firmware upgrade on update
+* fix(firewall): manage zones on Network 11
+* fix(firewall_rule): report rules the controller does not store
+* fix(network): send the WAN load balance type required by Network 11
+* fix(network): write multicast_dns to the site network config
+* fix(setting_guest_access): reject settings removed from the controller
+* fix(setting_usg): set manual preference for custom timeouts
+* fix(settings): write geo IP filtering and IPS suppression to their own sections
+
 ## [v1.3.2](https://github.com/nicoske/terraform-provider-unifi/releases/tag/v1.3.2) (2026-12-27)
 
 ### 🔧 Bug Fixes
