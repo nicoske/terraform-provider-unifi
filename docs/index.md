@@ -115,7 +115,7 @@ This provider is a fork of the original [paultyng/terraform-provider-unifi](http
 | Feature | paultyng/unifi | nicoske/unifi |
 |---------|---------------|----------------|
 | Framework | Terraform SDK v2 | Terraform Plugin Framework, with some resources still on SDK v2 |
-| Controller Support | UniFi Controller v6.x | UniFi Controller v6.x and later (including v10.x) |
+| Controller Support | UniFi Controller v6.x | UniFi Controller v6.x and later (including v11.x) |
 | Authentication | Username/Password | Username/Password and API Key |
 | Resource Organization | Flat structure | Organized by domain (settings, dns, etc.) |
 | Validation | Basic | Enhanced with custom validators |

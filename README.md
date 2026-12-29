@@ -19,7 +19,7 @@ Use a hard-wired connection to your controller to use this provider.
 ## Features
 
 - Manage UniFi network resources using Infrastructure as Code
-- Support for **UniFi Controller version 6.x and later**, acceptance-tested on 6.5 through 10.x
+- Support for **UniFi Controller version 6.x and later**, acceptance-tested on 6.5 through 11.x
 - Compatible with UDM, UDM-Pro, UCG, and standard controller deployments
 - Comprehensive resource management including:
     - Network/WLAN configuration
