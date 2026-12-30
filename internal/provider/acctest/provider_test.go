@@ -38,6 +38,7 @@ type AcceptanceTestCase struct {
 	PreCheck          func()
 	Steps             Steps
 	Lock              *sync.Mutex
+	Serial            bool
 }
 
 func AcceptanceTest(t *testing.T, testCase AcceptanceTestCase) {
@@ -57,7 +58,11 @@ func AcceptanceTest(t *testing.T, testCase AcceptanceTestCase) {
 	// before any controller interaction (PreCheck / provider configuration / API calls).
 	SkipForScope(t, testCase.MinVersion != nil || testCase.VersionConstraint != "")
 
-	resource.ParallelTest(t, resource.TestCase{
+	run := resource.ParallelTest
+	if testCase.Serial {
+		run = resource.Test
+	}
+	run(t, resource.TestCase{
 		PreCheck: func() {
 			pt.PreCheck(t)
 			if testCase.VersionConstraint != "" {

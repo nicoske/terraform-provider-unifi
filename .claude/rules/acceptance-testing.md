@@ -12,7 +12,7 @@ They are gated by `TF_ACC=1` (set by `make testacc`) and skipped otherwise. Ther
 - Write tests via `AcceptanceTest(t, AcceptanceTestCase{...})` (`acctest/provider_test.go`). It runs
   `resource.ParallelTest` with the muxed ProtoV6 provider factories.
 - `AcceptanceTestCase` fields: `Steps`, `CheckDestroy`, `PreCheck`, `MinVersion`, `VersionConstraint`,
-  `Lock` (`*sync.Mutex` to serialize singleton/setting tests).
+  `Lock` (`*sync.Mutex` to serialize singleton/setting tests), `Serial` (run alone, before the parallel tests).
 - `TestMain` (in `provider_test.go`) starts the controller and sets the global `testClient` used by
   PreCheck/CheckDestroy for direct API calls.
 

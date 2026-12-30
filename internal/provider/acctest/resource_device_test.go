@@ -259,6 +259,8 @@ func TestAccDevice_switch_portOverrides(t *testing.T) {
 	defer unallocateDevice()
 
 	AcceptanceTest(t, AcceptanceTestCase{
+		// The controller serves stale port overrides while networks change.
+		Serial: true,
 		PreCheck: func() {
 			preCheckDeviceExists(t, site, device.MAC)
 		},
