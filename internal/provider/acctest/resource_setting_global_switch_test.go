@@ -41,6 +41,7 @@ func nonPoolSwitchMACs(t *testing.T, n int) []string {
 	// provide.
 	SkipForScope(t, false)
 	pt.MarkAccTest(t)
+	PreCheckVersionConstraint(t, ">= 7.2")
 	ctx := context.Background()
 
 	var macs []string
