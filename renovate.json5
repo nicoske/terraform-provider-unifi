@@ -86,6 +86,10 @@
       dependencyDashboardApproval: true,
     },
     {
+      matchDatasources: ["docker"],
+      minimumReleaseAge: null, // no release dates
+    },
+    {
       matchPackageNames: ["jacobalberty/unifi", "lscr.io/linuxserver/unifi-network-application", "ghcr.io/nicoske/unifi-network-container"],
       groupName: "unifi controllers",
       semanticCommitType: "ci",
