@@ -86,6 +86,17 @@
       dependencyDashboardApproval: true,
     },
     {
+      // databases follow UniFi OS Server
+      matchPackageNames: ["mongo", "postgres"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+    {
+      matchPackageNames: ["mongo"],
+      matchUpdateTypes: ["minor"],
+      enabled: false,
+    },
+    {
       matchDatasources: ["docker"],
       minimumReleaseAge: null, // no release dates
     },
